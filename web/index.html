@@ -25,7 +25,19 @@
  <section id="page"></section>
  <div id="pop" role="status" aria-live="polite" hidden></div>
  <footer id="bottom">
-  <form id="composer" autocomplete="off"><button aria-label="Scan food" id="cam" type="button"></button><input aria-label="Message Portion" id="ask" enterkeyhint="send" placeholder="Log food or ask a question…" maxlength="600"><button id="send" aria-label="Send" type="submit"></button></form>
+  <div id="repeats" role="group" aria-label="From your diary" hidden></div>
+  <form id="composer" autocomplete="off" novalidate>
+   <div id="attachments" hidden>
+    <div id="film"></div>
+    <div id="portionFields">
+     <input id="qty" aria-label="Amount eaten" inputmode="decimal" placeholder="Amount" maxlength="8">
+     <select id="unit" aria-label="Unit"><option>g</option><option>oz</option><option>servings</option><option>pieces</option><option>ml</option></select>
+     <select id="prep" aria-label="Weighed as"><option value="">As shown</option><option>Cooked</option><option>Raw</option><option>Dry</option></select>
+    </div>
+   </div>
+   <div id="composeLine"><button aria-label="Scan food" id="cam" type="button"></button><textarea aria-label="Message Portion" id="ask" enterkeyhint="send" rows="1" placeholder="Log food or ask a question." maxlength="1200"></textarea><button id="send" aria-label="Send" type="submit"></button></div>
+  </form>
+  <div class="srOnly" id="sendStatus" role="status" aria-live="polite"></div>
   <nav id="nav"></nav>
  </footer>
  <div id="scrim" hidden><section id="sheet" role="dialog" aria-modal="true" aria-labelledby="title"></section></div>

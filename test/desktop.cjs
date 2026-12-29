@@ -23,3 +23,8 @@ test('Desktop passes only the assistant response and redacts transport failures'
  assert.deepEqual(JSON.parse(response.body),{message:'Hello'});
  const out=await runner({},async()=>{throw Error('sensitive data')});assert.equal(out.status,502);assert.ok(!out.body.includes('sensitive'))
 });
+
+test('The Windows connector preserves signed image uploads and never returns unrelated metadata',async()=>{
+ const out=await runner({url:'/raia/conversations/abc/message-files/upload-url'},async()=>({ok:true,json:async()=>({storagePath:'photo',signedUrl:'https://upload.test/put',unrelated:'hidden'})}));
+ assert.deepEqual(JSON.parse(out.body),{signedUrl:'https://upload.test/put',storagePath:'photo'})
+});

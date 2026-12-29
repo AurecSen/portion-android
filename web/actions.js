@@ -4,19 +4,24 @@ function balance(){
  const rest=(goal,n,u)=>goal?num(Math.abs(goal-n))+u+(goal>=n?' left':' over'):'';
  return (target?rest(target,x.k,' kcal')+' · ':'')+num(x.k)+' kcal eaten.\n'+macros(x)+'.'+(p.protein?'\nProtein: '+rest(p.protein,x.p,' g')+'.':'')+(p.carbs?'\nCarbs: '+rest(p.carbs,x.c,' g')+'.':'')+(p.fat?'\nFat: '+rest(p.fat,x.f,' g')+'.':'')
 }
-function record(user,reply,source=""){
- const list=(s.chats[day]??=[]);list.push({user,reply,source,...T.stamp()});if(list.length>50)list.shift()
+function record(user,reply,source="",d=day){
+ const list=(s.chats[d]??=[]);list.push({user,reply,source,...T.stamp()});if(list.length>50)list.shift()
 }
 function respond(user,msg){record(user,msg);persist();chat=true;render()}
 function chatView(){
- return `<div class="card"><h4>Diary · ${short(day)}</h4><div class="hint" style="margin-top:6px;white-space:pre-line">${esc(balance())}</div></div>
- ${(s.chats[day]||[]).map(m=>`<div class="chatline mine">${esc(m.user)}</div><div class="chatline">${esc(m.reply)}${m.loggedAt?' <small class="chatTime">'+esc([m.source,new Date(m.loggedAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})].filter(Boolean).join(" · "))+'</small>':''}</div>`).join('')||`<div class="chatline">Log a meal, adjust a portion or check your totals. For weighed food, include raw or cooked.</div><div class="stack">${sampleTexts.slice(0,4).map(t=>btn('preset',esc(t),'soft',t)).join('')}</div>`}
- ${choice?`<div class="grid">${btn('state','Cooked','soft','cooked')}${btn('state','Raw / dry','soft','raw')}</div>`:''}`
+ const log=s.chats[day]||[],open=visibleTurns(),p=currentPlan(day),t=E.sum(foods());
+ const left=p.target-t.k;
+ const summary=p.target?num(Math.abs(left))+' kcal '+(left>=0?'left':'over'):num(t.k)+' kcal eaten';
+ return `<div class="chatSummary"><strong>${summary}</strong><small>${num(t.p)} g protein${p.protein?' / '+num(p.protein)+' g':''}</small></div>
+ <div class="transcript">${log.map(m=>`<div class="chatline mine">${esc(m.user)}</div><div class="chatline">${m.source==='raia'?researchText(m.reply):esc(m.reply)}${m.loggedAt?' <small class="chatTime">'+esc([m.source,new Date(m.loggedAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' · '))+'</small>':''}</div>`).join('')}
+ ${!log.length&&!open.length?`<div class="chatIntro"><h2>What did you eat?</h2><p>${raiaEnabled()?'Send a meal or label photo. Add the amount if you know it.':'Describe your meal or tap the camera to scan food.'}</p></div>`:''}
+ ${choice?`<div class="grid">${btn('state','Cooked','soft','cooked')}${btn('state','Raw / dry','soft','raw')}</div>`:''}
+ <div id="turns">${open.map(turnHTML).join('')}</div></div>`
 }
 const sampleTexts=['I did 90 min hard BJJ this morning',"I’m lifting tonight",'2 eggs and 1 banana','180g cooked chicken, 150g rice','How much protein is left?','Change the last one to 120g'];
 function sendText(t){
  if(!t)return;dateRefresh();if(!$('scrim').hidden)return;
- $('ask').value='';if(localInput(t))return;
+ $('ask').value='';if(reviseMeal(t)||repeatFood(t)||quickRecipe(t)||localInput(t))return;
  if(foodMoment)t=foodMoment.text;const l=t.trim().toLowerCase().replace(/[!?\.]+$/,'');
  if(l==='undo')return doUndo();
  if(/^(how (much|many)|what|where|show me|do i|am i|can i|calories left|macros|remaining|total|protein left)/.test(l)&&/(left|remaining|so far|have i|did i|eaten|my|budget|target|total|macros|over|more|today|day)/.test(l))return respond(t,balance()+projection());
@@ -77,6 +82,7 @@ function showInfo(){
  <h3>Stored here</h3><p class="hint">The diary is stored on this device without automatic sync. Clearing app or browser data removes the diary. Images are processed in memory. Optional raia requests send your message, selected diary, targets, recent weight trend, sessions and attached photos to your chosen raia workspace. It may retain them. Local models download from jsDelivr and Hugging Face. Optional Gemini receives the messages or photos you send to it and current nutrition totals. Review AI estimates before logging.</p>`)
 }
 const actions={
+ fillRepeat,
  importRaia:importReply,
  openPlans:d=>{sheet(short(d),sessions(d).map((x,i)=>btn('futureSession',x.kind+' '+timeLabel(x),'soft',i)).join(''));actions.futureSession=i=>showSession(sessions(d)[i].kind,+i,d)},
  session:i=>showSession(sessions()[+i].kind,+i),restDay:markRest,tomorrow:()=>{const d=E.shift(today(),1);sheet('Tomorrow',sessions(d).map((x,i)=>btn('futureSession',x.kind+' '+timeLabel(x),'soft',i)).join(''));actions.futureSession=i=>showSession(sessions(d)[i].kind,+i,d)},
@@ -94,10 +100,10 @@ const actions={
  skip:()=>commit(()=>{s.skip=today();delete s.resume},'Check-in skipped'),
  training:t=>training(t),ai:()=>aiSettings(),setAI:()=>saveAI(),swap:changeMode,
  budget:balanceInfo,
- example:()=>actions.preset("2 eggs and 1 banana"),preset:t=>{closeSheet();$('ask').value=t;$('ask').focus()},state:v=>sendText(v),
+ example:()=>actions.preset("2 eggs and 1 banana"),preset:t=>{closeSheet();$('ask').value=t;onType();$('ask').focus()},state:v=>sendText(v),
  add:()=>sheet('Add food',box('write','chat','Describe a meal','Log multiple foods in one message.')+box('camera','cam','Scan food','Label, barcode or plate.','','green')+box('search','scan','Find a food','Search by name or barcode.')+box('manual','edit','Enter nutrition','Use values from a package.','','gold')+btn('nav','Saved meals','soft','meals')),
  write:()=>{closeSheet();$('ask').focus()},manual:()=>editFood({}),entry:i=>editFood(foods()[i],'entry',+i),reuse:i=>editFood(recent()[i]),
- remove:i=>remove(+i),confirmFood,fix:i=>editFood(review[i],'review',+i),dropReview:i=>{if(edit?.proposal){const {r,text}=edit.proposal;r.foods.splice(+i,1);if(!r.foods.length)delete r.saveMeal;return showProposal(r,text)}review.splice(i,1);showReview()},logReview:()=>addItems(review),
+ remove:i=>remove(+i),confirmFood,fix:i=>editFood(review[i],'review',+i),dropReview:i=>{if(edit?.proposal){const {r,text,job}=edit.proposal;r.foods.splice(+i,1);if(!r.foods.length)delete r.saveMeal;if(!r.foods.length&&!r.sessions.length&&!r.weightLb&&!r.goal){if(job)dropTurn(job);return closeSheet()}return finishIngredient(r,text,job)}review.splice(i,1);showReview()},logReview:()=>addItems(review),
  known:t=>showReview(E.parse(t,s.meals).items),build,serve,dropIngredient:i=>{captureMeal();meal.items.splice(i,1);buildView()},
  modifyIngredient:i=>{captureMeal();editFood(meal.items[i],'ingredient',+i)},manualIngredient:()=>{captureMeal();editFood({},'ingredient')},
  parseBatch:()=>{captureMeal();const r=E.parse(val('batchAsk'),s.meals);if(r.choices.length||r.unknown.length||!r.items.length)return toast('Include grams and raw or cooked. Use the label for unknown foods.');meal.items.push(...r.items);buildView()},
@@ -107,7 +113,7 @@ const actions={
  deleteMeal:i=>commit(()=>s.meals.splice(i,1),'Saved meal removed'),
  confirmLocal:()=>{const name=val('localName');if(!name)return toast('Enter a food name.');searchForm(name);lookup(name)},fallback:q=>{scanTicket++;stopModel();searchForm(q);if(val('find'))lookup(val('find'))},camera:()=>camera(),photoMode:m=>selectPhoto(m),search:q=>searchForm(q),lookup:()=>lookup(val('find')),result:i=>openResult(i),typeLabel:()=>editFood({},scanMode==='ingredient'?'ingredient':'new'),
  readText:()=>editFood(E.parseLabel($('labelText').value)),inspect:()=>inspectPhoto(),aiPhoto:()=>requestAI(val('description'),photo),labelIngredient:()=>{captureMeal();camera(true)},dish:n=>searchForm(n),
- reset:()=>{if(demo){s=T.migrate(sample());persist();undo=null;go('diary',today());toast('Sample diary reset')}}
+ reset:()=>{if(demo){discardTurns();s=T.migrate(sample());persist();undo=null;go('diary',today());toast('Sample diary reset')}}
 };
 function back(){
  if(!$('scrim').hidden){closeSheet();return true}
@@ -127,12 +133,13 @@ document.addEventListener('keydown',e=>{
   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
  }
 });
-$('composer').onsubmit=e=>{e.preventDefault();sendText(val('ask'))};
+installComposer();installMealFields();
 $('cam').innerHTML=icon('cam',23);$('cam').onclick=()=>camera();$('send').innerHTML=icon('send',22);
 $('mode').onclick=changeMode;$('reset').onclick=actions.reset;
 $('samples').innerHTML=sampleTexts.map(t=>btn('preset',esc(t)+icon('arrow',16),'',t)).join('');
 $('sizes').onclick=e=>{if(!e.target.dataset.width)return;document.documentElement.style.setProperty('--size',e.target.dataset.width+'px');$('phone').classList.toggle('narrow',e.target.dataset.width==='360');for(const el of $('sizes').children)el.classList.toggle('active',el===e.target)};
 document.addEventListener('visibilitychange',dateRefresh);window.addEventListener('focus',dateRefresh);setInterval(dateRefresh,15000);
 load();render(true);
+restoreDesktopKey();
 if(!demo&&!hasPlan(s.profile)&&!s.last)setup();
 else if(E.needsCheck(s,today())&&!onBreak())weigh(today());

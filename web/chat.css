@@ -1,0 +1,110 @@
+/* Keep the text field mounted while moving between a tab and its conversation. */
+#composer{display:block;border-radius:26px;transition:border-color .15s}
+#composeLine{display:flex;align-items:flex-end}
+#composer textarea{flex:1;background:transparent;border:0;resize:none;padding:13px 3px 11px;outline:0;min-height:48px;line-height:23px;max-height:104px;scrollbar-width:none}
+#send{background:var(--wash);color:var(--muted);transition:transform .12s,background-color .16s}
+#send.ready{background:var(--action-bg);color:var(--action)}
+#send:active{transform:scale(.88)}
+#cam{color:var(--green)}
+#attachments{padding:8px 10px 3px}
+#film{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:1px 0 5px;scrollbar-width:thin;overscroll-behavior:contain}
+.thumb{position:relative;flex:0 0 66px;height:66px}
+.thumb img,.sentShots img{width:100%;height:100%;object-fit:cover;border-radius:12px}
+.thumb .icon{position:absolute;right:-1px;top:-1px;height:40px;min-height:40px;width:40px;align-items:flex-start;justify-content:flex-end;padding:4px}
+.thumb svg{background:#131611d9;color:#fff;width:24px;height:24px;border-radius:50%;padding:4px}
+#film>.icon{border:1px dashed var(--tick);color:var(--green);width:48px;border-radius:13px}
+#portionFields{display:grid;gap:4px;grid-template-columns:1fr 1fr 1.2fr;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:3px}
+#portionFields>*{width:100%;min-height:44px;padding:6px 2px;border:none;outline-offset:-2px;min-width:0;border-radius:0;background:transparent;font-size:14px}
+#portionFields input{font-size:16px;text-align:center}
+#portionFields select{border-left:1px solid var(--line);padding-left:6px;color:var(--ink)}
+#portionFields option{background:var(--field);color:var(--ink)}
+.srOnly{width:1px;height:1px;position:absolute;clip-path:inset(50%);overflow:hidden}
+#phone.pending [data-go=chat]::after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+[data-go=chat]{position:relative}
+.chatSummary{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:14px;padding:6px 0 12px;border-bottom:1px solid var(--line)}
+.chatSummary strong{color:var(--green);font-weight:650}
+.chatIntro{padding:24px 2px;color:var(--muted);max-width:32ch;line-height:1.55}
+.chatIntro h2{color:var(--ink);margin-bottom:8px}
+.chatIntro p{font-size:15px}
+.writing #page{padding-bottom:9px}
+.writing #bottom{padding-top:6px;border:0}
+.writing .chatline{font-size:16px;margin:16px 0 12px}
+.writing .mine{margin-left:auto;max-width:89%;white-space:pre-wrap;background:var(--wash);font-weight:400}
+.sentShots{display:flex;flex-wrap:wrap;gap:4px;max-width:224px;justify-content:flex-end}
+.sentShots img{width:72px;height:72px}
+.sentShots img:only-child{width:150px;height:126px}
+.sentShots img:first-child:nth-last-child(2),.sentShots img:first-child:nth-last-child(2)+img{width:104px;height:98px}
+.mine:has(.sentShots){padding:7px}
+.mine .sentShots:not(:last-child){margin-bottom:5px}
+.sending{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted);min-height:46px}
+.sending button{margin-left:auto}
+.pulse{height:9px;width:9px;border-radius:50%;background:var(--green);animation:responding 1.25s ease-in-out infinite}
+@keyframes responding{50%{opacity:.38;transform:scale(.76)}}
+@keyframes arrive{from{opacity:.5;transform:translateY(4px)}}
+.entryReview,.failedTurn{padding:10px 0 2px;font-size:15px;animation:arrive .14s ease-out}
+.entryReview p{margin:5px 0}.entryReview strong{font-weight:650;font-size:19px}
+.failedTurn p{color:var(--muted);line-height:1.48;font-size:14px}
+.turnActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.turnActions button,.subtle{min-height:44px;min-width:48px}
+.subtle{color:var(--muted);padding:0 7px;font-weight:500}
+.turnActions .primary{padding-inline:18px}
+.writing #pop{bottom:auto;top:64px}
+@media(max-height:580px){
+ .writing #nav{display:none}
+ .writing #top{padding-block:0}
+ .writing #bottom{padding-top:3px}
+ .writing .thumb{height:46px;flex-basis:46px}
+ .writing #film{padding-bottom:1px}
+ .writing #attachments{padding:3px 9px 0}
+ .writing #composer textarea{max-height:72px}
+}
+@media(prefers-reduced-motion:reduce){#send,#composer,.entryReview,.failedTurn,.pulse{animation:none;transition:none}}
+
+.chatDate{font:700 21px/1.18 var(--serif);letter-spacing:-.04em}
+.mine:has(.sentShots) span{display:block;padding:2px 6px}
+#composer #qty{flex:auto;min-height:42px;height:44px}
+#composer #qty:focus{outline:2px solid var(--green);outline-offset:-2px}
+
+.recipeReview{border-top:1px solid var(--line);padding:14px 0 8px;display:grid;gap:10px;font-size:15px;min-width:0}
+.recipeReview .between>strong{font:700 21px/1.18 var(--serif);letter-spacing:-.025em}
+.recipeReview .between small{flex:none}.recipeReview .estimate{font-size:14px;color:var(--muted)}
+.recipeReview .mealModes{grid-template-columns:1.1fr 1fr .7fr}
+.mealModes button{font-size:13px;min-height:44px}
+.ingredientLine{display:flex;justify-content:flex-start;width:100%;min-height:40px;text-align:left;border-bottom:1px solid var(--line);font-weight:400}
+.ingredientLine span{flex:1}
+.ingredientLine svg{color:var(--muted)}
+.ingredientLine b{font-weight:600;white-space:nowrap}
+.ingredientLine:last-child{border-bottom:0}
+.mealAmounts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mealAmounts label,.recipeReview>label{min-width:0;gap:4px;color:var(--muted)}
+.recipeReview input,.recipeReview select{min-height:44px;color:var(--ink);padding-block:7px}
+.recipeReview .flat{justify-self:start;min-height:36px}
+.mealNumbers{border-top:1px solid var(--line);padding-top:11px;display:grid;gap:2px}
+.mealNumbers b{font-size:17px}
+.recipeReview .turnActions{margin:0}
+.recipeReview .turnActions .primary{flex:1;min-height:48px}
+.recipeReview .negative{font-size:14px}
+
+.servingDetails{margin:0;border:0;padding:0}
+.servingDetails>summary{display:flex;gap:5px;align-items:center;justify-content:space-between;min-height:42px;cursor:pointer;font-size:14px;padding:0;font-weight:400;color:var(--muted)}
+.servingDetails>summary::after{display:none}
+.servingDetails .fraction{margin-left:5px;color:var(--ink);font-weight:600}
+.servingDetails>summary span:last-child{font-weight:600;color:var(--accent)}
+.servingDetails[open]>summary span:last-child{color:var(--muted)}
+.servingDetails[open]>*+*{margin-top:8px}
+.servingDetails>small{display:block}
+
+.sourceLink{color:var(--green);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;overflow-wrap:anywhere;font-weight:600}
+.sending .elapsed{white-space:nowrap;font-size:12px}
+.sending .subtle{flex:none}
+.sending .stage{line-height:1.35}
+.sending .pulse{flex:none}
+.recipeReview .between>strong{font-size:19px}
+.recipeReview .estimate{line-height:1.48}
+.recipeReview .between{align-items:baseline}
+
+#repeats{display:flex;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;gap:12px;padding:0 16px 7px}
+.repeatItem{display:flex;flex:none;max-width:232px;flex-direction:column;align-items:flex-start;gap:2px;padding:4px 13px 4px 0;text-align:left;border-right:1px solid var(--line);min-height:49px;touch-action:manipulation}
+.repeatItem:last-child{border:0}
+.repeatItem strong{font-weight:600;white-space:nowrap;overflow:hidden;max-width:100%;text-overflow:ellipsis}
+.repeatItem small{font-size:12px;white-space:nowrap}

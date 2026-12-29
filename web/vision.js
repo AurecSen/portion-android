@@ -9,9 +9,14 @@ function aiSettings(){
  $('provider').value=assistant();
  $('provider').onchange=()=>{$('details').innerHTML=val('provider')==='raia'?raiaForm():val('provider')==='local'?'<p class="hint">Download a small language model on first use (several hundred MB). Use Wi-Fi. Runs locally and may be slow on older phones. Qwen extracts names only. Confirm the food before searching. Your typed weight takes priority.</p>':val('provider')==='gemini'?`<p class="hint">Use your own Gemini API key for this session. Unmatched messages, recent conversation, totals and photos you choose for Gemini go to Google. Your account may incur charges. The key is cleared on reload.</p><br>${field('Gemini API key','apiKey','','password','autocomplete="off" placeholder="'+(apiKey?'Keep current key':'Enter on this device')+'"')}`:'<p class="hint">Built-in food matching and chat commands. For example, “2 eggs and 130g cooked rice”, “change rice to 90g”, or “how much is left?”</p>'};$('provider').onchange()
 }
-function saveAI(){
+async function saveAI(){
  const type=val('provider');if(type==='raia')return configureRaia();if(type==='gemini'&&!val('apiKey')&&!apiKey)return toast('Enter a key or choose on-device AI.');
- if(raiaEnabled())disconnectRaia();
+ if(desktopRaia()){
+  ++pcRevision;
+  try{await pcKeyRecord('forget');pcRemembered=false}
+  catch{if(pcRemembered)return toast('Could not forget the key. Check browser site permissions.')}
+ }
+ if(raiaEnabled()){interruptTurns();disconnectRaia()}
  apiKey=type==='gemini'?(val('apiKey')||apiKey):'';s.localAI=type==='local';persist();closeSheet();render();toast(aiLabel())
 }
 function stopModel(){
@@ -89,6 +94,13 @@ async function requestAI(text,img){
 function camera(ingredient=false){
  if(onBreak()&&!ingredient)return showBreak();
  scanMode=ingredient?'ingredient':'new';photo=null;prefill=0;
+ $('file').multiple=isChatPhoto();
+ if(isChatPhoto()){
+  if(reading)return toast('Wait for the current photos to load.');
+  if(shots.length>=MAX_SHOTS)return toast('You can send up to six photos at once.');
+  if(!android)return selectPhoto('file');
+  return sheet('Add photos',box('photoMode','cam','Take a photo','Meal, package or label','snap')+box('photoMode','image','Choose photos','Up to six in one message','file','green'))
+ }
  sheet('Scan food',`<p class="hint">Fit the nutrition panel or barcode in the frame. For a dish, use a clear overhead photo.</p>
  ${android?box('photoMode','cam','Take a photo','Label, package or meal.','snap'):''}
  ${box('photoMode','image',android?'Choose a photo':'Upload a photo','Select an image from this device.','file','green')}
@@ -97,7 +109,7 @@ function camera(ingredient=false){
 }
 function selectPhoto(m){$(m).value='';$(m).click()}
 async function prepare(file){
- if(!file)return;const ticket=++scanTicket;
+ if(!file)return;if(isChatPhoto())return addShots([file]);const ticket=++scanTicket;
  try{
   const im=new Image(),url=URL.createObjectURL(file);im.src=url;
   try{await im.decode()}finally{URL.revokeObjectURL(url);if(android)PortionDB.cleanup()}
@@ -106,12 +118,12 @@ async function prepare(file){
   c.getContext('2d').drawImage(im,0,0,c.width,c.height);photo=c.toDataURL('image/jpeg',.9);
   sheet('Check photo',`<img id="previewPhoto" alt="Food to scan" src="${photo}">${field('Optional description or amount','description','','text','placeholder="e.g. 85g cooked" maxlength="250"')}
   ${btn('inspect','Read label or barcode','primary')}${btn('dishPhoto','Identify dish on device','soft')}
-  ${(apiKey||raiaEnabled())&&scanMode!=='ingredient'?btn('aiPhoto',raiaEnabled()?'Ask raia about this photo':'Analyze with Gemini','soft'):''}
+  ${apiKey&&scanMode!=='ingredient'?btn('aiPhoto','Analyze with Gemini','soft'):''}
   <small>Label reading and dish recognition run here. First use downloads models. Dish recognition uses about 60 MB plus runtime files. A barcode sends only its digits for lookup.</small>`);
   actions.dishPhoto=()=>classify(photo,val('description'));actions.inspectAgain=d=>inspectPhoto(d)
  }catch(e){toast('Choose a readable JPEG or PNG.')}
 }
-for(const id of ['file','snap'])$(id).onchange=e=>prepare(e.target.files[0]);
+
 function searchForm(q=''){
  if(!$('scrim').hidden&&$('title')?.textContent==='Add food')scanMode='new';
  const a=E.amount(q);if(a&&/^(k|g|o|lb)/.test(a.u)){prefill=a.g;q=q.replace(a.raw,'').trim().replace(/^of /i,'')}

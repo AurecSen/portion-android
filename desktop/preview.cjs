@@ -27,7 +27,7 @@ function localPreview(send=fetch){
    const upstream=await send(root+req.url.slice(5),{method:'POST',redirect:'error',signal:AbortSignal.timeout(70000),headers:{'Content-Type':'application/json','Agent-Secret-Key':credential},body});
    if(!upstream.ok)return reply(upstream.status,{});
    const data=await upstream.json();
-   reply(200,req.url.endsWith('/messages')?{message:data.message,rawMessage:data.rawMessage}:req.url.endsWith('upload-url')?{storagePath:data.storagePath,upload:data.upload}:{id:data.id})
+   reply(200,req.url.endsWith('/messages')?{message:data.message,rawMessage:data.rawMessage}:req.url.endsWith('upload-url')?{storagePath:data.storagePath,upload:data.upload,signedUrl:data.signedUrl}:{id:data.id})
   }catch(e){reply(502,{error:'raia connection unavailable'})}
  })
 }

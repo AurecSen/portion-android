@@ -2,11 +2,23 @@
 
 A personal food and training diary for Android 9+ and Windows. Each device keeps a separate diary. No personal weigh-ins, agent credentials or signing keys are included.
 
-## Download version 1.2
+## Download version 1.3
 
-- [Android installer](https://github.com/AurecSen/portion-android/releases/download/v1.2.0/Portion-1.2.apk) uses an up-to-date System WebView. Install over 1.1 to keep the diary.
-- [Quick PC preview](https://github.com/AurecSen/portion-android/releases/download/v1.2.0/Portion-1.2-PC.html) opens directly in Chrome or Edge. It has a sample diary and three phone widths. Use Quick log or the camera without a raia key.
-- [Windows preview with raia connector](https://github.com/AurecSen/portion-android/releases/download/v1.2.0/Portion-1.2-Windows.zip) requires Node.js 22+. Extract it and run **Start-Portion.cmd**. Keep the console open. The site runs only at http://127.0.0.1:49427/ and sends agent requests to the US raia API. Choose **Switch to my diary** before connecting for personal use. Each browser origin and file path can have separate storage.
+- [Android installer](https://github.com/AurecSen/portion-android/releases/download/v1.3.0/Portion-1.3.apk) uses an up-to-date System WebView. Install over 1.1 or 1.2 to keep the diary.
+- [Quick PC preview](https://github.com/AurecSen/portion-android/releases/download/v1.3.0/Portion-1.3-PC.html) opens directly in Chrome or Edge. It has a sample diary and three phone widths. Use Quick log or the camera without a raia key.
+- [Windows preview with raia connector](https://github.com/AurecSen/portion-android/releases/download/v1.3.0/Portion-1.3-Windows.zip) requires Node.js 22+. Extract it and run **Start-Portion.cmd**. Keep the console open. The site runs only at http://127.0.0.1:49427/ and sends agent requests to the US raia API. Choose **Switch to my diary** before connecting for personal use. Each browser origin and file path can have separate storage.
+
+## Chat and meals
+
+Type anywhere in the bottom composer to open chat. With raia selected, take a photo or attach up to six at a time. Send just the photos, or add a note, an amount, and the preparation. Include different views of one item in the same message. The app checks barcodes with Open Food Facts and asks the agent to identify the food. Enable Web Search in your agent for online product research. Source links are for checking the estimates. Verify the exact product, serving size and preparation before saving.
+
+Messages show up immediately. Follow-ups queue while a request runs. Stop ignores a late response. It cannot recall a request already received by the service. Failed messages can be edited or retried. Pending photos, drafts and unconfirmed proposals live in memory until you close or reload the app. Pictures are excluded from saved diary history.
+
+Choose Log portion, Save meal or Both. Use Adjust to change the recipe name, batch weight, number of servings and amount eaten. For example, a four-serving batch with one serving eaten saves the full recipe and logs one quarter of every ingredient. If the cooked yield differs from the sum of ingredients, enter the measured finished weight before portioning by cooked grams. Tap a row to correct it. Save and log together is a single undoable change.
+
+## Repeat foods
+
+Type two or more letters in chat to search all earlier diary entries and saved meals locally. Tap a match to fill the last amount and select the grams for editing. Send to reuse it. Raw and cooked entries stay separate. Exact unambiguous repeats and known recipes can skip raia. The index is rebuilt from the active diary after an edit or undo. Removed foods disappear unless another entry or recipe still contains them.
 
 ## Daily plan
 
@@ -36,7 +48,7 @@ Open Plan and choose Change targets. The editable training-day template uses the
 
 Use a dedicated private Task Agent with the API skill. Its configuration should follow [the response contract](desktop/Agent.md). Create an agent-scoped key in raia CX and paste it into **Plan → Assistant → raia** on your own device. A new key invalidates the saved conversation reference. Never share that key in a repository, issue or message. Remove it by selecting Quick log. Revoke lost keys in raia.
 
-Android stores the owner-provided key encrypted using Android Keystore. Windows keeps it in page memory until reload. The standalone HTML page cannot call the raia API directly due to browser cross-origin policy. The local connector accepts only the preview origin, POST and a fixed set of conversation paths. No shared server or developer credentials are bundled. The official API can retain sent content and charge credits. A photo goes to raia only when you choose that option.
+Android stores the owner-provided key encrypted using Android Keystore. Windows keeps it in memory unless you choose Remember raia in this browser. That option encrypts it in IndexedDB with a non-exportable Web Crypto key for this browser profile. Anyone able to use this profile can use the assistant. Choose Quick log and close other tabs to forget it. The standalone HTML page cannot call the raia API directly due to browser cross-origin policy. The local connector accepts only the preview origin, POST and a fixed set of conversation paths. No shared server or developer credentials are bundled. The official API can retain sent content and charge credits. A photo goes to raia only when you choose that option.
 
 Most common training commands and edits run locally. When raia handles a request, the app sends the user's message, local time and zone, diary date, recent conversation, selected log, recent weight trend, goals, saved meal summaries and training status. Each proposed change requires review. If disconnected, you can review a copied JSON response through Assistant. Dates, nutrients and amounts are validated on device. The agent cannot run app code or silently edit a goal.
 

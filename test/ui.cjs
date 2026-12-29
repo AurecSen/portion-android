@@ -48,7 +48,7 @@ test('raia request uses current clock, isolated device and review before changin
 test('Session-only keys and unsafe assistant replies do not write to the diary',async t=>{
  const {click,set,$,win,send,log}=open(t);click('nav','plan');click('ai');$('provider').value='raia';$('provider').onchange();set('raKey','fake-test-credential');click('setAI');
  win.fetch=async(url)=>({ok:true,json:async()=>url.endsWith('messages')?{message:'{"reply":"Bad","foods":[{"name":"X","g":1,"k":900,"c":1,"p":1,"f":1}]}'}:{id:'mock'}});
- send('some unknown food');await new Promise(resolve=>setTimeout(resolve,20));assert.match($('sheet').textContent,/No diary changes/);assert.equal(log().length,4)
+ send('some unknown food');await new Promise(resolve=>setTimeout(resolve,20));assert.ok($('scrim').hidden);assert.match($('turns').textContent,/No diary changes/);assert.equal(log().length,4)
 });
 test('Quick log uses the selected day and serving size, supports undo and respects a break',t=>{
  const {click,log,data,$}=open(t);
@@ -119,4 +119,210 @@ test('Structured AI review validates and commits only on demand',async t=>{
  win.fetch=async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({reply:'Estimate',foods:[food]})}]}}]})});
  send('a small bowl of soup');await new Promise(r=>setTimeout(r,10));assert.equal(log().length,4);assert.match($('sheet').textContent,/Test soup/);
  click('logReview');assert.equal(log().at(-1).k,100);assert(!win.localStorage.getItem('portion-sample-v1').includes('unit-test-placeholder'))
+});
+
+function useRaia(t){
+ const u=open(t),{win,$,click,set}=u;
+ click('nav','plan');click('ai');$('provider').value='raia';$('provider').onchange();set('raKey','fake-test-credential');click('setAI');click('nav','diary');
+ const calls=[],defer=[];
+ const ok=data=>({ok:true,json:async()=>data});
+ win.fetch=async(url,options)=>{
+  if(url.startsWith('https://upload.test/')){
+   assert.ok(!options.headers);calls.push({upload:url,form:options.body});return ok({})
+  }
+  const body=JSON.parse(options.body);calls.push({url,body});
+  if(url.endsWith('upload-url'))return ok({storagePath:'storage/'+body.fileName,upload:{url:'https://upload.test/'+body.fileName,method:'POST',fields:{policy:'test'}}});
+  if(url.endsWith('/messages'))return new Promise((res,rej)=>defer.push({reply:r=>res(ok({message:JSON.stringify(r)})),fail:()=>rej(Error('offline'))}));
+  return ok({id:'test-123'})
+ };
+ const reply={foods:[{name:'Rice',g:140,k:182,p:3.8,c:39.5,f:.4,state:'cooked'}]};
+ const input=str=>{set('ask',str)};
+ const key=(key,opts={})=>$('ask').dispatchEvent(new win.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...opts}));
+ return {...u,calls,defer,reply,input,key}
+}
+const tick=()=>new Promise(resolve=>setTimeout(resolve,18));
+test('Typing navigates before Send, Enter sends once, follow-ups queue and drafts survive',async t=>{
+ const {win,$,input,key,defer,calls,reply,click,log}=useRaia(t);
+ $('ask').focus();input('stew');assert.ok($('turns'));assert.equal(win.document.activeElement,$('ask'));
+ key('Enter',{isComposing:true});key('Enter',{shiftKey:true});assert.equal(calls.length,0);
+ key('Enter');assert.ok($('scrim').hidden);assert.match($('page').textContent,/stew/);assert.equal($('ask').value,'');
+ $('send').click();await tick();assert.equal(defer.length,1);
+ input('also some cooked rice');$('send').click();input('next draft');
+ assert.match($('page').textContent,/Queued/);assert.equal(defer.length,1);
+ defer[0].reply({reply:'Which soup?'});await tick();assert.equal(defer.length,2);assert.match($('page').textContent,/Which soup/);
+ defer[1].reply(reply);await tick();assert.equal($('ask').value,'next draft');assert.equal(log().length,4);
+ click('confirmRaia');assert.equal(log().length,5);assert.equal($('ask').value,'next draft');
+ assert.equal($('turns').textContent,'');assert.equal(calls.filter(x=>x.url?.endsWith('messages')).length,2)
+});
+test('An interrupted request keeps text for retry and ignores late native replies',async t=>{
+ const {send,click,$,reply,defer,log,win}=useRaia(t);
+ send('my supper');await tick();defer[0].fail();await tick();
+ assert.match($('turns').textContent,/Retry/);click('retryTurn');await tick();assert.equal(defer.length,2);
+ click('cancelTurn');defer[1].reply(reply);await tick();assert.equal(log().length,4);assert.match($('turns').textContent,/Stopped/);
+ click('editTurn');assert.equal($('ask').value,'my supper');
+ win.PortionDB={keyStatus:()=>'yes',send(payload){const req=JSON.parse(payload);setTimeout(()=>win.nativeReply(req.id,200,JSON.stringify({message:JSON.stringify(reply)})),0);return 'ok'}};
+ $('send').click();await tick();assert.match($('turns').textContent,/182 kcal/);
+});
+function fakePictures(win){
+ const pics=[{src:'data:image/jpeg;base64,YWJj'},{src:'data:image/jpeg;base64,MTIz'}];
+ win.Image=class{async decode(){throw Error('no barcode')}};
+ return pics
+}
+test('Two pictures, one portion and a note reach one request, with no image in diary storage',async t=>{
+ const {win,click,reply,$,data,calls,defer,log}=useRaia(t);
+ win.requestRaia('My bowl',fakePictures(win),{qty:'140',unit:'g',prep:'Cooked',portion:'140 g Cooked'});await tick();
+ const msg=calls.filter(x=>x.url?.endsWith('/messages'));assert.equal(msg.length,1,$('page').textContent);
+ assert.deepEqual(msg[0].body.files.map(x=>x.fileName),['portion-1.jpg','portion-2.jpg']);
+ assert.equal(calls.filter(x=>x.upload).length,2);assert.match(msg[0].body.message,/My bowl/);assert.match(msg[0].body.message,/140 g Cooked/);
+ defer[0].reply(reply);await tick();assert.equal(log().length,4);click('confirmRaia');assert.equal(log().length,5);
+ assert.ok(!JSON.stringify(data()).includes('data:image'));assert.equal($('turns').textContent,'')
+});
+test('Photo alone needs no classification choice. Failed upload restores both photos for editing',async t=>{
+ const {win,click,$,calls,defer,reply,log}=useRaia(t);
+ const saved=win.fetch;let count=0;
+ win.fetch=async(...args)=>{if(args[0].startsWith('https://upload.test')&&++count===2)throw Error('upload');return saved(...args)};
+ win.requestRaia('',fakePictures(win));await tick();assert.equal(defer.length,0);assert.match($('turns').textContent,/upload failed/);
+ click('editTurn');assert.equal($('film').querySelectorAll('img').length,2);
+ click('removeShot','0');$('send').click();await tick();
+ assert.equal(calls.at(-1).body.files.length,1);defer[0].reply(reply);await tick();
+ assert.match($('turns').textContent,/Estimated serving/);assert.equal(log().length,4);
+ click('confirmRaia');assert.equal(log().length,5)
+});
+test('Navigation and unrelated sheets never swallow an in-flight reply',async t=>{
+ const {click,send,$,defer,reply}=useRaia(t);send('what is for dinner');await tick();click('nav','plan');click('ai');
+ defer[0].reply(reply);await tick();assert.ok(!$('scrim').hidden);assert.match($('sheet').textContent,/Chat mode/);
+ click('close');click('chat');assert.match($('turns').textContent,/Rice/);click('dismissTurn');assert.equal($('turns').textContent,'')
+});
+
+test('Camera output is accepted as a JPEG data URL and an early Send waits for decoding',async t=>{
+ const {win,input,$,calls,defer}=useRaia(t);
+ win.URL.createObjectURL=()=>'blob:example';win.URL.revokeObjectURL=()=>{};
+ win.Image=class{width=800;height=500;async decode(){if(this.src!=='blob:example')throw Error('no barcode')}};
+ win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
+ win.HTMLCanvasElement.prototype.toDataURL=()=>'data:image/jpeg;base64,YWJj';
+ input('Breakfast');const done=win.addShots([{},{}]);$('send').click();$('send').click();
+ await done;await tick();
+ assert.equal(defer.length,1,$('page').textContent);assert.equal(calls.at(-1).body.files.length,2);assert.equal($('ask').value,'');
+ assert.match(calls.at(-1).body.message,/Breakfast/);assert.equal($('turns').querySelectorAll('img').length,2);
+ defer[0].reply({reply:'Which portion?'});await tick()
+});
+
+test('Signed URL takes JPEG bytes without credentials and text stays attached',async t=>{
+ const {win,$,defer,calls}=useRaia(t);
+ const old=win.fetch;let upload;
+ win.fetch=async(url,o)=>{
+  if(url.endsWith('upload-url'))return {ok:true,json:async()=>({signedUrl:'https://upload.test/one',storagePath:'images/one'})};
+  if(url==='https://upload.test/one'){upload=o;return {ok:true}}
+  return old(url,o)
+ };
+ win.requestRaia('My lunch',fakePictures(win).slice(0,1));await tick();
+ assert.equal(upload.method,'PUT');assert.equal(upload.body.type,'image/jpeg');assert.equal(upload.body.size,3);
+ assert.deepEqual(Object.keys(upload.headers),['Content-Type']);assert.equal(upload.credentials,'omit');assert.equal(upload.redirect,'error');
+ assert.match(calls.at(-1).body.message,/My lunch/);assert.equal(calls.at(-1).body.files[0].storagePath,'images/one');
+ defer[0].reply({reply:'Was that a full serving?'});await tick();assert.match($('page').textContent,/full serving/)
+});
+test('Invalid amounts retain notes and photos. Sending via quantity Enter cannot double-submit',async t=>{
+ const {win,input,$,defer,calls}=useRaia(t);
+ win.requestRaia('notes',fakePictures(win).slice(0,1));await tick();defer[0].fail();await tick();
+ $('turns').querySelector('[data-go=editTurn]').click();$('qty').value='0';$('send').click();
+ assert.equal($('ask').value,'notes');assert.equal($('film').querySelectorAll('img').length,1);
+ $('qty').value='1.5';$('unit').value='oz';$('prep').value='Cooked';
+ $('qty').dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+ $('send').click();await tick();assert.equal(defer.length,2);assert.match(calls.at(-1).body.message,/1.5 oz Cooked/);
+ defer[1].reply({reply:'OK'});await tick()
+});
+
+const batch13={
+ reply:'Estimated one inner chicken pack. Both oils are included.',
+ foods:[{name:'Roasted chicken',state:'raw',g:604,k:920,p:124,c:0,f:46},
+ {name:'Mixed peppers',g:128,k:80,p:6,c:14,f:0},
+ {name:'Sunflower oil',g:14,k:120,p:0,c:0,f:14},{name:'Olive oil',g:14,k:120,p:0,c:0,f:14}],
+ meal:{name:'Chicken and peppers',servings:4,eatenServings:1,mode:'both'}
+};
+test('Four portions including both oils, one eaten. Save full recipe, reuse and undo',async t=>{
+ const {win,send,click,log,data,$,defer,calls}=useRaia(t);
+ send('Made four portions with chicken, a cup and a half of veg, and two oils. Eating the last portion.');await tick();
+ assert.equal(JSON.parse(calls.at(-1).body.context).mealReviewVersion,1);
+ defer[0].reply(batch13);await tick();assert.equal(log().length,4);
+ assert.match($('turns').textContent,/310 kcal/);assert.match($('turns').textContent,/1,240 kcal/);
+ click('confirmRaia');const meal=data().meals[0];
+ assert.equal(meal.items.length,4);assert.equal(meal.yieldG,760);assert.equal(meal.portion,190);
+ assert.equal(log().length,5);assert.equal(log().at(-1).g,190);assert.equal(log().at(-1).k,310);
+ send('I had 95g of my Chicken and peppers');assert.equal(log().at(-1).k,155);assert.equal(defer.length,1);
+ send('undo');assert.equal(log().length,5);assert.equal(data().meals[0].name,'Chicken and peppers')
+});
+test('Save meal only never consumes a portion, even with a raia saveMeal suggestion',async t=>{
+ const {send,click,log,data,$,defer}=useRaia(t);
+ send('Make a recipe for later');await tick();defer[0].reply({...batch13,saveMeal:'Chili'});await tick();
+ $('turns').querySelector('[data-value$=":save"]').click();
+ assert.match($('turns').textContent,/No food added/);
+ click('confirmRaia');assert.equal(log().length,4);assert.equal(data().meals[0].name,'Chili');
+ send('undo');assert.equal(data().meals.length,2);assert.equal(log().length,4)
+});
+test('Clarifications update an open proposal without creating a second meal or a new API call',async t=>{
+ const {send,click,log,data,$,defer}=useRaia(t);
+ send('My roast meal');await tick();defer[0].reply(batch13);await tick();
+ send('it made 5 portions');send('I ate 2 portions');send('just log it');
+ assert.equal(defer.length,1);assert.match($('turns').textContent,/496 kcal/);
+ click('confirmRaia');assert.equal(log().at(-1).k,496);assert.equal(data().meals.length,2)
+});
+test('A cooked batch weight changes calories per gram but preserves the total food energy',async t=>{
+ const {send,click,log,data,$,defer,win}=useRaia(t);
+ send('Made my own stew');await tick();defer[0].reply(batch13);await tick();
+ const enter=(key,val)=>{const input=$('turns').querySelector('[data-meal="'+key+'"]');input.value=val;input.dispatchEvent(new win.Event('input',{bubbles:true}))};
+ enter('weight','620');enter('name','Weeknight stew');enter('unit','g');enter('amount','155');
+ assert.match($('turns').textContent,/310 kcal/);click('confirmRaia');
+ assert.equal(data().meals[0].yieldG,620);assert.equal(data().meals[0].name,'Weeknight stew');
+ assert.equal(log().at(-1).k,310);assert.equal(log().at(-1).g,155)
+});
+test('Recognized batches get an instant local review even when the connector is offline',t=>{
+ const {send,$,log,click,data,calls}=useRaia(t);
+ send('I made 400g cooked chicken and 400g cooked rice. This made 4 portions and I ate one');
+ assert.equal(calls.length,0);assert.match($('turns').textContent,/Servings made/);
+ click('confirmRaia');assert.equal(log().at(-1).g,200);assert.equal(data().meals[0].yieldG,800)
+});
+
+test('Nutrition links survive confirmation, unsafe links remain text and estimates stay editable',async t=>{
+ const {send,$,click,defer,reply,log}=useRaia(t);
+ send('look up the calories in this item');await tick();
+ defer[0].reply({...reply,reply:'Estimate, source https://food.example/product. <img src=x> javascript:alert(1)'});await tick();
+ const link=$('turns').querySelector('.sourceLink');
+ assert.equal(link.href,'https://food.example/product');assert.equal(link.rel,'noopener noreferrer');
+ assert.equal($('turns').querySelector('img'),null);click('confirmRaia');
+ assert.match(log().at(-1).evidence,/food.example/);assert.ok($('page').querySelector('.sourceLink'))
+});
+test('Focused controls switch meal actions immediately, including save-only and back',async t=>{
+ const {send,$,defer}=useRaia(t);send('my dinner');await tick();defer[0].reply(batch13);await tick();
+ for(const mode of ['save','log','both']){
+  const b=$('turns').querySelector('[data-value$=":'+mode+'"]');b.focus();b.click();
+  assert.equal($('turns').querySelector('.mealModes .active').dataset.value.split(':')[1],mode)
+ }
+});
+test('A corrected batch replaces the earlier proposal and logs only once',async t=>{
+ const {send,click,$,defer,log,calls}=useRaia(t);send('my dinner');await tick();defer[0].reply(batch13);await tick();
+ send('actually I used extra olive oil');await tick();
+ assert.equal(JSON.parse(calls.at(-1).body.context).pendingMeal.details.count,4);
+ const revised=structuredClone(batch13);revised.foods.at(-1).k=160;revised.foods.at(-1).g=18;defer[1].reply(revised);await tick();
+ assert.equal($('turns').querySelectorAll('.recipeReview').length,1);click('confirmRaia');
+ assert.equal(log().length,5);assert.equal(log().at(-1).k,320)
+});
+
+test('History suggests a matching entry as you type and rescales edits without another call',async t=>{
+ const {win,click,send,input,$,calls,log,defer}=useRaia(t);
+ send('Something new from the store');await tick();
+ defer[0].reply({reply:'Sample',foods:[{name:'Red lentil stew',g:200,k:250,p:15,c:34,f:6,state:'cooked'}]});await tick();click('confirmRaia');
+ const first=calls.length;
+ input('lent');assert.match($('repeats').textContent,/Red lentil stew/);click('fillRepeat','0');
+ assert.equal($('ask').value,'200 g cooked Red lentil stew');assert.ok($('repeats').hidden);
+ input('80 g cooked Red lentil stew');$('send').click();
+ assert.equal(calls.length,first);assert.equal(log().at(-1).k,100);assert.equal(log().at(-1).g,80);
+ input('lent');assert.match($('repeats').textContent,/80 g/);
+ input('raw lent');assert.ok($('repeats').hidden);input('');send('undo');
+ input('lent');assert.match($('repeats').textContent,/200 g/);win.document.getElementById('mode').click();click('close');input('lent');assert.ok($('repeats').hidden)
+});
+test('Saved meals autocomplete without raia and preserve original nutrition for new grams',t=>{
+ const {input,$,click,calls,log}=useRaia(t);
+ input('239g chick');assert.match($('repeats').textContent,/Chicken rice bowl/);
+ click('fillRepeat','0');assert.match($('ask').value,/239 g Chicken rice bowl/);$('send').click();
+ assert.equal(calls.length,0);assert.equal(log().at(-1).g,239);assert.equal(log().at(-1).k,log()[2].k/2)
 });

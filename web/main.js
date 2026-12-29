@@ -22,10 +22,12 @@ function sample(){
  return a
 }
 function load(){
+ pantry=null;chosenRepeat=null;
  const r=android?PortionDB.load():localStorage.getItem(dataKey());s=r?JSON.parse(r):demo?sample():fresh();
  T.migrate(s);if(!r)persist();
 }
 function persist(){
+ pantry=null;
  try{const raw=JSON.stringify(s);if(android){if(!PortionDB.save(raw))throw Error()}else localStorage.setItem(dataKey(),raw);return true}
  catch(e){toast('Storage full. This change could not be saved.');return false}
 }
@@ -45,6 +47,7 @@ function sheet(title,content){
  $('sheet').querySelector('button')?.focus({preventScroll:true})
 }
 function closeSheet(){
+ if(!$('scrim').hidden&&chat&&$('turns'))paintTurns();
  $('scrim').hidden=true;$('sheet').innerHTML='';$('page').inert=$('top').inert=$('bottom').inert=false;
  if(lastFocus&&lastFocus.isConnected&&lastFocus.tagName==='BUTTON')lastFocus.focus({preventScroll:true});
  photo=null;foodMoment=null;photoDescription='';scanTicket++;stopModel();prefill=0;scanMode='new'
@@ -61,7 +64,7 @@ function header(){
  const date=btn('date',title+', '+short(day)+icon('down',15),'day');
  const brand='<div class="brand">'+tomato+'Portion</div>';
  const back=ib('back','back','Return to diary');
- if(chat)return '<div class="between">'+back+'<h3>Chat · '+short(day)+'</h3>'+ib('ai','more','Assistant settings')+'</div>';
+ if(chat)return '<div class="between">'+back+btn('date','Chat · '+short(day)+icon('down',14),'chatDate')+ib('ai','more','Assistant settings')+'</div>';
  return '<div class="between">'+brand+'<div class="row">'+(tab==='diary'||tab==='meals'?date:'')+ib('chat','chat','Open chat')+'</div></div>'
 }
 function render(reset=false){
@@ -70,7 +73,7 @@ function render(reset=false){
  $('page').innerHTML=chat?chatView():({diary,meals:mealsView,trends:trendsView,plan:settings}[tab])();
  $('nav').innerHTML=['diary','meals','trends','plan'].map(t=>btn('nav',icon(t)+t[0].toUpperCase()+t.slice(1),!chat&&t===tab?'active':'',t)).join('');
  $('page').scrollTop=chat?$('page').scrollHeight:reset?0:prev;
- $('ask').placeholder=day===today()?(chat?'Message Portion':'What did you eat?'):'Log for '+short(day);
+ $('phone').classList.toggle('writing',chat);$('phone').classList.toggle('pending',!chat&&!!visibleTurns().length);resizeDraft();
  $('scope').textContent=demo?'Sample diary with example meals and weigh-ins.':'Your diary. Changes stay in this browser.';
  $('mode').textContent=demo?'Switch to my diary':'Switch to sample diary';$('reset').hidden=!demo
 }
@@ -79,7 +82,8 @@ function go(t,d){
  closeSheet();chat=false;tab=t;render(true)
 }
 function changeMode(){
- disconnectRaia();demo=!demo;localStorage.setItem('portion-mode',demo?'demo':'empty');undo=null;choice=null;load();go('diary',today());if(!demo&&!hasPlan(s.profile))setup()
+ discardTurns();if(!pcRemembered)disconnectRaia();
+ demo=!demo;localStorage.setItem('portion-mode',demo?'demo':'empty');undo=null;choice=null;load();go('diary',today());if(!demo&&!hasPlan(s.profile))setup()
 }
 function setup(){
  const p=s.profile,w=weight();
@@ -146,6 +150,7 @@ function editFood(x,mode='new',i=null){
  ${convert?'<label class="row"><input id="converted" type="checkbox">I weighed it cooked but the label is for uncooked food</label><div class="stack" id="conversion" hidden><p class="hint">Weigh the full batch before and after cooking. Enter cooked grams eaten under Amount. Include oils separately.</p><div class="grid">'+field('Full batch raw · g','before')+field('Full batch cooked · g','after')+'</div></div>':''}
  <div class="grid">${['Calories · kcal','Protein · g','Carbs · g','Fat · g'].map((label,j)=>{let k=E.keys[j];return field(label,k,x[k]==null?'':dec(x[k]),'number',known?'readonly':'')}).join('')}</div>
  <div class="card"><h3 id="portionK"></h3><small>${esc(x.source||'Manual')} ${esc(x.state)} ${esc(x.code)} · Verify portions and macros.</small></div>
+ ${x.evidence?'<div class="hint">'+researchText(x.evidence)+'</div>':''}
  ${known?x.items.map(z=>`<small>${esc(z.name)} · ${dec(z.g)} g in full batch</small>`).join(''):''}
  ${btn('confirmFood',mode==='entry'||mode==='review'?'Save changes':mode==='ingredient'?'Add ingredient':'Log food','primary')}
  ${mode==='entry'?btn('remove','Remove from diary','danger',i):''}${mode==='review'?btn('dropReview','Remove item','soft',i):''}`);
@@ -176,7 +181,7 @@ function confirmFood(){
    else{s.foods[day].splice(i,1);(s.foods[dest]??=[]).push(item);day=dest;s.last=Object.keys(s.foods).filter(d=>foods(d).length).sort().at(-1)}
   },'Food updated')
  }
- if(mode==='review'&&edit.proposal){const {r,text}=edit.proposal;r.foods[i]=item;return showProposal(r,text)}
+ if(mode==='review'&&edit.proposal){const {r,text,job}=edit.proposal;r.foods[i]=item;if(job)job.warning='';return finishIngredient(r,text,job)}
  if(mode==='review'){review[i]=item;return showReview()}
  if(mode==='ingredient'){if(i==null)meal.items.push(item);else meal.items[i]=item;return buildView()}
  addItems([item])
@@ -231,7 +236,7 @@ function saveMeal(log){
 }
 function serve(i){
  const m=s.meals[i],t=E.sum(m.items);
- sheet(m.name,`<small>Batch · ${dec(m.yieldG)} g · ${num(t.k)} kcal</small><div>${m.items.map(x=>`<p class="hint">${esc(x.name)} · ${dec(x.g)} g ${esc(x.state)}</p>`).join('')}</div>
+ sheet(m.name,`${m.evidence?'<div class="hint">'+researchText(m.evidence)+'</div>':''}<small>Batch · ${dec(m.yieldG)} g · ${num(t.k)} kcal</small><div>${m.items.map(x=>`<p class="hint">${esc(x.name)} · ${dec(x.g)} g ${esc(x.state)}</p>`).join('')}</div>
  <div class="grid">${field('Servings','servings',1)}${field('Weight · g','serveG',dec(m.portion))}</div><div class="card" id="preview"></div>
  ${btn('eatMeal','Log for '+(day===today()?'today':short(day)),'primary',i)}
  ${btn('copyMeal','Use as a new recipe','soft',i)}${btn('deleteMeal','Remove saved meal','flat negative',i)}`);

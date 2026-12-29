@@ -48,11 +48,17 @@ public final class MainActivity extends Activity {
         st.setAllowFileAccess(false);
         st.setAllowContentAccess(false);
         st.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        st.setUserAgentString(st.getUserAgentString()+" Portion/1.2 (https://github.com/AurecSen/portion-android)");
+        st.setUserAgentString(st.getUserAgentString()+" Portion/1.3 (https://github.com/AurecSen/portion-android)");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
-                return r.isForMainFrame()&&!PAGE.equals(r.getUrl().toString());
+                if(!r.isForMainFrame()||PAGE.equals(r.getUrl().toString()))return false;
+                Uri target=r.getUrl();
+                if(r.hasGesture()&&"https".equals(target.getScheme())&&target.getHost()!=null&&target.getUserInfo()==null){
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,target).addCategory(Intent.CATEGORY_BROWSABLE));}
+                    catch(ActivityNotFoundException ex){Toast.makeText(MainActivity.this,"No browser available.",Toast.LENGTH_SHORT).show();}
+                }
+                return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
                 if(!req.isForMainFrame()||!PAGE.equals(req.getUrl().toString()))return null;
@@ -116,7 +122,7 @@ public final class MainActivity extends Activity {
                     intent.putExtra(MediaStore.EXTRA_OUTPUT,PhotoProvider.URI);
                     intent.setClipData(ClipData.newRawUri("Photo",PhotoProvider.URI));
                     intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                }else intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                }else intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
                 try{startActivityForResult(intent,take?CAPTURE:PICK);}
                 catch(Exception e){callback=null;cb.onReceiveValue(null);Toast.makeText(MainActivity.this,"Camera unavailable. Choose a saved photo instead.",Toast.LENGTH_LONG).show();}
                 return true;
@@ -133,7 +139,21 @@ public final class MainActivity extends Activity {
         if(request==CAPTURE){
             revokeUriPermission(PhotoProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             if(result==RESULT_OK&&PhotoProvider.file(this).length()>0)uri=PhotoProvider.URI;
-        }else if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))uri=data.getData();
+        }else if(request==PICK&&result==RESULT_OK&&data!=null){
+            ClipData files=data.getClipData();
+            if(files!=null){
+                java.util.ArrayList<Uri> picked=new java.util.ArrayList<>();
+                for(int i=0;i<files.getItemCount()&&picked.size()<7;i++){
+                    Uri next=files.getItemAt(i).getUri();
+                    if(next!=null&&"content".equals(next.getScheme())&&!picked.contains(next))picked.add(next);
+                }
+                if(!picked.isEmpty()){
+                    ValueCallback<Uri[]> current=callback;callback=null;
+                    current.onReceiveValue(picked.toArray(new Uri[0]));return;
+                }
+            }
+            if(data.getData()!=null&&"content".equals(data.getData().getScheme()))uri=data.getData();
+        }
         ValueCallback<Uri[]> current=callback;callback=null;
         current.onReceiveValue(uri==null?null:new Uri[]{uri});
     }

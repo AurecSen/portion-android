@@ -37,18 +37,21 @@ function applyLog(r,text,source=''){
  const notes=[...xs.map(x=>x.kind+' '+x.status+' · '+short(x.date)+(detail(x)?' · '+detail(x):''))];
  if(foodsToAdd.length)notes.push('Logged '+foodsToAdd.map(x=>dec(x.g)+' g '+x.name).join(', ')+'.');
  if(r.weightLb)notes.push('Weight saved at '+dec(r.weightLb)+' lb.');
- if(r.saveMeal)notes.push('Saved '+r.saveMeal+'.');
+ if(r.saveMeal||r.template)notes.push('Saved '+(r.template?.name||r.saveMeal)+' to Meals.');
+ if(r.template&&!foodsToAdd.length)notes.push('No food added to the diary.');
  if(!notes.length)return respond(text,r.reply||'No changes.');
- commit(()=>{
+ return commit(()=>{
   xs.forEach(putSession);
   if(r.weightLb)putWeight(r.weightLb,d,r.time);
   if(foodsToAdd.length)putFood(foodsToAdd,d,r.time,r.period);
-  if(r.saveMeal){
+  if(r.template)s.meals.unshift(r.template);
+  else if(r.saveMeal){
    const g=foodsToAdd.reduce((a,x)=>a+x.g,0);
    s.meals.unshift({name:r.saveMeal,items:foodsToAdd,yieldG:g,portion:g})
   }
-  record(text,notes.join('\n')+'\n'+balance()+projection(),source)
- },'Saved · '+short(d))
+  if(r.reference)notes.push(r.reference);
+  record(text,notes.join('\n')+(r.template&&!foodsToAdd.length?'':'\n'+balance()+projection()),source)
+ },r.template?(foodsToAdd.length?'Meal saved and portion logged':'Saved to Meals'):'Saved · '+short(d))
 }
 function parseWorkoutMessage(text){
  const t=text.toLowerCase().replace(/[’]/g,"'");
@@ -104,6 +107,7 @@ function localInput(t){
   if(mass)$('goal').value=dec(+mass[1]*(mass[2].toLowerCase()==='kg'?2.20462262:1));
   if(end&&T.validDate(end[0]))$('end').value=end[0];calc();return true
  }
+ if(assistant()==='raia'&&!onBreak()&&/^(?:look up |find |search |save (?!this$|that$|meal$)|create (?:a )?meal (?:with|from) )/i.test(t)){requestAI(t);return true}
  if(/^(travel|pause|break mode|set tdee|save |create |update tdee)/i.test(t))return false;
  if(onBreak()&&!/\b(yesterday|last night|how much|how many|remaining|weight)\b/i.test(t)){showBreak();return true}
  if(/^(?:what time|what day|what(?:'s| is) (?:today|the date|the time)|current time|today's date)\b/i.test(t)){
@@ -125,7 +129,7 @@ function localInput(t){
   respond(t,'I can plan a workout ahead. Log meals and weigh-ins after they happen.');return true
  }
  if(z.date!==day){day=z.date;choice=null;undo=null;render()}
- if(assistant()==='raia'&&!choice&&!/^(delete|remove|undo|change|edit|actually|set |update |search |find |look up |[0-9]{8,14}$)/i.test(t)){
+ if(assistant()==='raia'&&!choice&&!/^(delete|remove|undo|change|edit|actually|set |update |[0-9]{8,14}$)/i.test(t)){
   requestAI(t);return true
  }
  if(z.time||z.explicit||z.period)foodMoment=z;

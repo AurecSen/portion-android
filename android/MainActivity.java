@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private static final int CAPTURE=411, PICK=412;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        Raia raia=new Raia(this);
         db=openOrCreateDatabase("portion.db",MODE_PRIVATE,null);
         db.execSQL("CREATE TABLE IF NOT EXISTS diary (id INTEGER PRIMARY KEY, body TEXT NOT NULL)");
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -47,7 +48,7 @@ public final class MainActivity extends Activity {
         st.setAllowFileAccess(false);
         st.setAllowContentAccess(false);
         st.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        st.setUserAgentString(st.getUserAgentString()+" Portion/1.1 (https://github.com/AurecSen/portion-android)");
+        st.setUserAgentString(st.getUserAgentString()+" Portion/1.2 (https://github.com/AurecSen/portion-android)");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
@@ -60,7 +61,7 @@ public final class MainActivity extends Activity {
                     while((n=in.read(b))!=-1)buf.write(b,0,n);
                     // A per-launch capability keeps the opaque OCR frame out of the native bridge.
                     String bridge="<script>(()=>{const call=(a,x='')=>prompt('"+token+"'+a,x);"+
-                        "window.PortionDB={load:()=>call('read'),save:x=>call('write',x)==='ok',theme:d=>call('theme',d?'dark':'light'),cleanup:()=>call('cleanup')};})();</script>";
+                        "window.PortionDB={keyStatus:()=>call('raHas'),setKey:x=>call('raSet',x),send:x=>call('raSend',x),load:()=>call('read'),save:x=>call('write',x)==='ok',theme:d=>call('theme',d?'dark':'light'),cleanup:()=>call('cleanup')};})();</script>";
                     String html=buf.toString("UTF-8").replace("<body>","<body>"+bridge);
                     WebResourceResponse res=new WebResourceResponse("text/html","UTF-8",new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
                     res.setResponseHeaders(java.util.Collections.singletonMap("Cache-Control","no-store"));
@@ -73,6 +74,9 @@ public final class MainActivity extends Activity {
                 if(!PAGE.equals(url)||!message.startsWith(token)){result.cancel();return true;}
                 try{
                     String op=message.substring(token.length());
+                    if(op.equals("raHas")){result.confirm(raia.enabled()?"yes":"no");return true;}
+                    if(op.equals("raSet")){result.confirm(raia.configure(value)?"ok":"no");return true;}
+                    if(op.equals("raSend")){raia.send(value,view,PAGE);result.confirm("ok");return true;}
                     if(op.equals("theme")){
                         boolean dark="dark".equals(value);
                         int bg=dark?Color.rgb(29,30,26):Color.rgb(255,253,247);
@@ -94,7 +98,7 @@ public final class MainActivity extends Activity {
                         try(Cursor c=db.rawQuery("SELECT body FROM diary WHERE id=1",null)){
                             result.confirm(c.moveToFirst()?c.getString(0):"");
                         }
-                    }else if(op.equals("write")&&value!=null&&value.getBytes(StandardCharsets.UTF_8).length<1800000&&new JSONObject(value).optInt("version")==1){
+                    }else if(op.equals("write")&&value!=null&&value.getBytes(StandardCharsets.UTF_8).length<1800000&&new JSONObject(value).optInt("version")==2){
                         db.execSQL("INSERT OR REPLACE INTO diary(id,body) VALUES(1,?)",new Object[]{value});result.confirm("ok");
                     }else if(op.equals("cleanup")){PhotoProvider.file(MainActivity.this).delete();result.confirm("ok");}
                     else result.cancel();

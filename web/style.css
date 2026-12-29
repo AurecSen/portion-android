@@ -128,3 +128,16 @@ details{border-top:1px solid var(--line)}
 @media(max-width:759px){.demo .brand::after{content:"Sample";font:500 10px sans-serif;color:var(--muted);letter-spacing:0}}
 
 .pick{padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.pick svg{flex:none}.pick input{margin-right:6px}
+
+.targetGrid{display:grid;grid-template-columns:1.16fr 1.16fr .9fr .9fr .8fr;gap:5px;align-items:center;margin-bottom:9px}
+.targetGrid b{font-size:12px;color:var(--muted);text-align:center}
+.targetLine{display:contents}.targetLine b{text-align:left;color:var(--ink)}
+.targetLine input{padding:4px 1px;text-align:center;appearance:textfield;font-size:15px}
+.targetLine input::-webkit-inner-spin-button,.targetLine input::-webkit-outer-spin-button{appearance:none}
+.sessionRow{width:100%;padding-block:8px;border-bottom:1px solid var(--line)}
+.sessionRow>svg{color:var(--muted)}.sessionRow .grow{font-size:14px}
+.planLink{font-size:13px;color:var(--accent);width:100%;justify-content:space-between;text-align:left;min-height:44px}
+.chatTime{display:block;font-size:11px;margin-top:5px}.sessionRow .grow small{margin-top:2px}
+#samples button{min-height:38px}#sheet .targetGrid+small,#details small{display:block;margin-top:9px}
+
+.guideRow{display:grid;grid-template-columns:1.35fr 1.7fr .55fr .55fr .55fr;align-items:center;gap:6px;padding:9px 1px;border-bottom:1px solid var(--line);font-size:13px}.nextSlot{color:var(--accent);font-weight:600}

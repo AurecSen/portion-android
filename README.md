@@ -1,22 +1,46 @@
 # Portion
 
-A personal Android food diary and matching desktop phone preview. No account is needed. The Android package targets API 36 and supports API 28+ with an up-to-date Android System WebView. The desktop version works in current Chrome and Edge. Both run the same app code.
+A personal food and training diary for Android 9+ and Windows. Each device keeps a separate diary. No personal weigh-ins, agent credentials or signing keys are included.
 
-## Get started
+## Download version 1.2
 
-[Android installer](https://github.com/AurecSen/portion-android/releases/download/v1.1.0/Portion-1.1.apk) · [PC preview](https://github.com/AurecSen/portion-android/releases/download/v1.1.0/Portion-1.1-PC.html) · [All releases](https://github.com/AurecSen/portion-android/releases)
+- [Android installer](https://github.com/AurecSen/portion-android/releases/download/v1.2.0/Portion-1.2.apk) uses an up-to-date System WebView. Install over 1.1 to keep the diary.
+- [Quick PC preview](https://github.com/AurecSen/portion-android/releases/download/v1.2.0/Portion-1.2-PC.html) opens directly in Chrome or Edge. It has a sample diary and three phone widths. Use Quick log or the camera without a raia key.
+- [Windows preview with raia connector](https://github.com/AurecSen/portion-android/releases/download/v1.2.0/Portion-1.2-Windows.zip) requires Node.js 22+. Extract it and run **Start-Portion.cmd**. Keep the console open. The site runs only at http://127.0.0.1:49427/ and sends agent requests to the US raia API. Choose **Switch to my diary** before connecting for personal use. Each browser origin and file path can have separate storage.
 
-Download and open Portion-1.1-PC.html in Chrome or Edge for a sample diary with width controls and a separate empty diary. On an Android phone, open Portion-1.1.apk to install. The installed app starts with an empty diary. The two diaries do not sync. No health records or service credentials are shipped.
+## Daily plan
 
-1. Open Plan to set maintenance calories (TDEE), weight in pounds and height in centimeters. A goal weight and date are optional. Protein, carbs and fat targets are independent inputs in grams.
-2. Type “180g cooked chicken and 150g rice”. Tap Cooked or Raw when asked. Try “Change rice to 120g”, “How much protein is left?”, “I did BJJ”, “I lifted”, “weight 177 lb”, or “undo”. Log the current day or select an earlier date in the diary.
-3. Use the camera to photograph or select a package. Read the label, enter the product name and grams and check the numbers. If you weigh a dry product cooked, tick the conversion option and give both batch weights. If the barcode is missing try a product name. A scan or model prediction needs confirmation.
-4. In Meals, create a recipe from ingredients or save items from the diary. Choose the items to include. Enter finished weight and one serving. Use + to log one serving immediately. Undo reverses the entry. Tap a saved meal to adjust the grams or enter “200g” followed by its saved name.
-5. Under Plan, Travel & breaks pauses food logging. An in-app weight check appears on return or after three days without tracking. Missed days are excluded from the average. There are no background notifications.
+Open Plan and choose Change targets. The editable training-day template uses these **intake targets**. Use your own numbers. This table is an example, not a nutrition prescription.
 
-Tap the calorie scale to see your daily balance. Use Plan to switch between light and dark mode. The screen width controls in the PC preview change the width of the app without changing the diary.
+| Day | kcal | Protein (g) | Carbs (g) | Fat (g) |
+| --- | ---: | ---: | ---: | ---: |
+| Rest | 2050 | 170 | 185 | 70 |
+| Lifting | 2210 | 170 | 225 | 70 |
+| BJJ | 2390 | 170 | 270 | 70 |
+| Both | 2630 | 170 | 330 | 70 |
+| Same every day | 2510 | 170 | 300 | 70 |
 
-## Assistant and privacy
+- **Training days** is the default for a new diary. A completed session selects the matching row. The fixed option keeps one target all week. Neither subtracts another deficit. Tap the calorie scale for remaining amounts and a 6:30 AM BJJ meal example.
+- **TDEE includes exercise** keeps the original approach for existing installations. Select **Training days** to use the table. A change to an existing plan takes effect on the local date saved.
+- **Rest TDEE + exercise** requires a maintenance estimate excluding training. Enter weight, active minutes and effort. The estimated net energy is (MET minus one) × body mass in kg × active hours. BJJ uses 5.3, 7.8 and 10.3 MET as rough proxies. The middle value is interpolated. Lifting uses 3.5, 5 and 6 MET. The user-selected fraction starts at 50% and is capped at 600 kcal. Added energy adjusts a configured carb target at 4 kcal per gram. These are editable app assumptions, not measured energy expenditure.
+- Both TDEE modes use a seven-day mean if three weights are available, otherwise the latest recorded weight. Trends compares three consecutive seven-day windows when each has at least three weigh-ins. An optional weight and date goal appears beside the recent pace. The app does not automatically lower manual targets after a plateau.
+
+## Using the diary
+
+1. Type “I did 90 minutes of hard BJJ at 6:30 am” or “I’m lifting tonight”. Planned training shows a preview until marked complete. Tap a session to complete, move, edit or remove it. An untimed workout has no invented start time.
+2. “Yesterday I ate 2 eggs at 8 am”, “180g cooked chicken and 150g rice”, “Change rice to 120g”, “How much protein is left?”, “weight 177 lb” and “undo” work locally. Use a local date like YYYY-MM-DD, the date picker or a named weekday. Choose raw or cooked if asked. Date-relative language uses the device clock. Saved calendar dates stay attached to their events when you travel. Repeated local times at the autumn clock change are displayed by wall time.
+3. Scan a package or plate and verify the suggested match. For labels giving dry weight, use the full batch before and after cooking and enter the cooked grams eaten. Create a meal from the food log or add ingredients by message. In Meals use + to reuse a serving or tap its name to change grams.
+4. Plan → Travel & breaks pauses the current food log. The app asks for a return weight in the diary. No background reminders. Clearing browser or app data removes the diary.
+
+## Optional raia integration
+
+Use a dedicated private Task Agent with the API skill. Its configuration should follow [the response contract](desktop/Agent.md). Create an agent-scoped key in raia CX and paste it into **Plan → Assistant → raia** on your own device. A new key invalidates the saved conversation reference. Never share that key in a repository, issue or message. Remove it by selecting Quick log. Revoke lost keys in raia.
+
+Android stores the owner-provided key encrypted using Android Keystore. Windows keeps it in page memory until reload. The standalone HTML page cannot call the raia API directly due to browser cross-origin policy. The local connector accepts only the preview origin, POST and a fixed set of conversation paths. No shared server or developer credentials are bundled. The official API can retain sent content and charge credits. A photo goes to raia only when you choose that option.
+
+Most common training commands and edits run locally. When raia handles a request, the app sends the user's message, local time and zone, diary date, recent conversation, selected log, recent weight trend, goals, saved meal summaries and training status. Each proposed change requires review. If disconnected, you can review a copied JSON response through Assistant. Dates, nutrients and amounts are validated on device. The agent cannot run app code or silently edit a goal.
+
+## Other assistant options and privacy
 
 The default is local quick logging with a small generic food table and deterministic math. Use Plan > Assistant for on-device food name extraction using Qwen, or optional Gemini chat and vision using your own session key. Qwen cannot change your portion or invent nutrient values. It suggests search terms for a confirmed nutrition lookup. Gemini may bill your account. Only use it if you want Google to receive unmatched messages, recent conversation context, totals and explicitly selected images. Never commit keys or your signing folder.
 
@@ -39,9 +63,12 @@ node --test test/*.cjs
 ./build.ps1
 ~~~
 
-The build creates build/Portion-PC.html and build/Portion.apk and verifies the APK signature and alignment. The tests include a simulated Android persistence interface and a mocked Gemini response. Test the native camera and file picker on the target phone.
+The build creates build/Portion-PC.html and build/Portion.apk and verifies the APK signature and alignment. The tests include simulated Android persistence, date rollover, workout modes and mocked raia and Gemini responses. From the source tree run node desktop/preview.cjs after node build.mjs to preview integrations. Test the native camera and file picker on the target phone.
 
 ## References
+
+- [2024 Adult Compendium, sports](https://pacompendium.com/sports/) and [conditioning exercise](https://pacompendium.com/conditioning-exercise/)
+- [raia API guide](https://docs.raiaai.com/developers/api) and [OpenAPI specification](https://api.raia2.com/api/external/docs/openapi.json)
 
 - [Open Food Facts contributors, ODbL](https://world.openfoodfacts.org/data)
 - [USDA FoodData Central](https://fdc.nal.usda.gov/) and [API usage limits](https://api.data.gov/docs/rate-limits/)

@@ -7,11 +7,11 @@ const dataKey=()=>demo?'portion-sample-v1':'portion-v1';
 const foods=(d=day)=>s.foods[d]||[];
 const recent=()=>[...new Map(Object.keys(s.foods).sort().flatMap(d=>foods(d)).filter(x=>!x.items).map(x=>[x.name+' '+(x.state||''),x])).values()].reverse().slice(0,20);
 const weight=()=>s.weights[E.latest(s.weights,today())];
-const currentPlan=(d=today())=>E.plan(s.profile,s.weights[E.latest(s.weights,d)],d);
+const currentPlan=(d=today())=>T.budget(s,d);
 const onBreak=()=>day===today()&&s.resume>today();
 function sample(){
  const a=fresh(),t=today(),items=E.parse('180g cooked chicken breast, 210g cooked white rice, 80g cooked broccoli, 8g olive oil').items;
- a.profile={tdee:2600,height:175,goal:165,end:E.shift(t,105),adult:true,protein:150,carbs:240,fat:65};
+ a.profile={mode:"variable",targets:T.templates(),tdee:2600,height:175,goal:165,end:E.shift(t,105),adult:true,protein:150,carbs:240,fat:65};
  a.meals=[{name:'Chicken rice bowl',items,yieldG:478,portion:478},{name:'Berry yogurt',items:E.parse('200g greek yogurt, 75g blueberries, 30g granola').items,yieldG:305,portion:305}];
  a.foods[t]=[E.recipe('Berry yogurt',a.meals[1].items,305,305),...E.parse('2 eggs').items,E.recipe('Chicken rice bowl',items,478,478),...E.parse('1 apple').items].map((x,i)=>({...x,time:['8:15 AM','8:15 AM','12:40 PM','3:10 PM'][i]}));
  for(let i=0;i<10;i++){
@@ -23,7 +23,7 @@ function sample(){
 }
 function load(){
  const r=android?PortionDB.load():localStorage.getItem(dataKey());s=r?JSON.parse(r):demo?sample():fresh();
- if(!r)persist();
+ T.migrate(s);if(!r)persist();
 }
 function persist(){
  try{const raw=JSON.stringify(s);if(android){if(!PortionDB.save(raw))throw Error()}else localStorage.setItem(dataKey(),raw);return true}
@@ -47,7 +47,7 @@ function sheet(title,content){
 function closeSheet(){
  $('scrim').hidden=true;$('sheet').innerHTML='';$('page').inert=$('top').inert=$('bottom').inert=false;
  if(lastFocus&&lastFocus.isConnected&&lastFocus.tagName==='BUTTON')lastFocus.focus({preventScroll:true});
- photo=null;photoDescription='';scanTicket++;stopModel();prefill=0;scanMode='new'
+ photo=null;foodMoment=null;photoDescription='';scanTicket++;stopModel();prefill=0;scanMode='new'
 }
 const isDark=()=>document.body.classList.contains('dark');
 function appearance(dark){
@@ -79,44 +79,45 @@ function go(t,d){
  closeSheet();chat=false;tab=t;render(true)
 }
 function changeMode(){
- demo=!demo;localStorage.setItem('portion-mode',demo?'demo':'empty');undo=null;choice=null;load();go('diary',today());if(!demo&&!s.profile.tdee)setup()
+ disconnectRaia();demo=!demo;localStorage.setItem('portion-mode',demo?'demo':'empty');undo=null;choice=null;load();go('diary',today());if(!demo&&!hasPlan(s.profile))setup()
 }
 function setup(){
  const p=s.profile,w=weight();
- sheet('Your daily plan',`<p class="hint">Start with your daily maintenance calories, including usual training.</p>
- ${field('TDEE · kcal per day','tdee',p.tdee,'number','placeholder="Maintenance calories"')}
+ sheet('Your daily plan',`${targetsEditor(p)}
  <div class="grid">${field('Weight · lb','weight',w)}${field('Height · cm','height',p.height)}</div>
  <details ${p.goal?'open':''}><summary>Set a weight loss goal</summary><div class="stack"><div class="grid">${field('Goal · lb','goal',p.goal)}${field('Target date','end',p.end,'date','min="'+E.shift(today(),1)+'"')}</div>
  <label class="row"><input type="checkbox" id="adult" ${p.adult?'checked':''}>For weight loss, I’m 20 or older and not pregnant or breastfeeding.</label></div></details>
  <div class="card" id="calc"></div>
- <details><summary>Macro targets</summary><div class="grid three">${['protein','carbs','fat'].map(k=>field(k[0].toUpperCase()+k.slice(1)+' · g',k,p[k])).join('')}</div>
- </details><small>Estimates only. Training is recorded separately. Weight changes and calorie needs can vary.</small>
- ${btn('savePlan','Save plan','primary')}${!p.tdee?btn('close','Skip for now'):''}`);
+ <details id="macroBox"><summary>Macro targets</summary><div class="grid three">${['protein','carbs','fat'].map(k=>field(k[0].toUpperCase()+k.slice(1)+' · g',k,p[k])).join('')}</div>
+ </details><small>Estimates only. Day-type and fixed targets already include your planned deficit. A goal only adjusts the two TDEE modes.</small>
+ ${btn('savePlan','Save plan','primary')}${!hasPlan(p)?btn('close','Skip for now'):''}`);
  $('sheet').oninput=calc;calc()
 }
 function profile(){
- return {tdee:read('tdee'),height:read('height')||undefined,goal:read('goal')||undefined,end:val('end'),adult:$('adult').checked,protein:read('protein')||undefined,carbs:read('carbs')||undefined,fat:read('fat')||undefined}
+ return {mode:val("planMode"),targets:readTargets(),credit:read("credit"),tdee:read('tdee'),height:read('height')||undefined,goal:read('goal')||undefined,end:val('end'),adult:$('adult').checked,protein:read('protein')||undefined,carbs:read('carbs')||undefined,fat:read('fat')||undefined}
 }
 function calc(){
- if(!$('calc'))return;const p=profile(),w=read('weight'),x=E.plan(p,w);
+ if(!$('calc'))return;const p=profile(),w=read('weight'),x=T.budget(s,today(),{profile:p,weight:w||undefined});drawTargets(p);
  $('calc').innerHTML=`<h3>${x.target?num(x.target)+' kcal / day':'Set your TDEE'}</h3><p class="hint">${x.note} ${x.limited&&x.eta?'Estimated date: '+short(x.eta,{month:'short',day:'numeric',year:'numeric'})+'.':''}</p>`
 }
 function savePlan(){
  const p=profile(),w=read('weight');
- if(!(p.tdee>=1000&&p.tdee<=9000))return toast('Check your daily maintenance calories.');
+ if(['fixed','variable'].includes(p.mode)&&!validTargets(p.targets))return toast('Check the calories and grams for each day.');
+ if(!['fixed','variable'].includes(p.mode)&&!(p.tdee>=1000&&p.tdee<=9000))return toast('Check your daily maintenance calories.');
  if((w&&(w<50||w>1400))||(p.height&&(p.height<100||p.height>250)))return toast('Check your weight in lb and height in cm.');
  if((p.goal||p.end)&&(!w||!p.height||!p.goal||!p.end||p.end<=today()||p.goal<50||!p.adult))return toast('For a goal, complete weight, height, a future date and eligibility.');
  if(p.goal>w)return toast('Choose a weight-loss goal or leave both goal fields empty.');
  if(p.goal&&p.goal*.45359237/(p.height/100)**2<18.5)return toast('That goal is below the adult BMI range used here. Review it with a clinician.');
  if([p.protein,p.carbs,p.fat].some(v=>v&&(v<=0||v>1200)))return toast('Check your macro targets.');
- commit(()=>{s.profile=p;if(w&&w!==weight())s.weights[today()]=w},'Plan saved')
+ commit(()=>{T.saveProfile(s,p,today());if(w&&w!==weight())putWeight(w,today())},'Plan saved')
 }
 function weigh(d){
- d=d||today();sheet('Weigh in',`<p class="hint">${short(d,{weekday:'long',month:'long',day:'numeric'})} · You can update a previous entry.</p>${field('Body weight · lb','lb',s.weights[d]||'','number','placeholder="'+(weight()||'Current weight')+'"')}${btn('saveWeight','Save weight','primary',d)}${(E.needsCheck(s,today())||s.resume===today())?btn('skip','Skip this check-in'):''}`)
+ d=d||today();sheet('Weigh in',`<p class="hint">${short(d,{weekday:'long',month:'long',day:'numeric'})} · You can update a previous entry.</p>${timeInput('weightAt',s.weightTimes[d]?.at||(d===today()?T.clock():''))}${field('Body weight · lb','lb',s.weights[d]||'','number','placeholder="'+(weight()||'Current weight')+'"')}${btn('saveWeight','Save weight','primary',d)}${(E.needsCheck(s,today())||s.resume===today())?btn('skip','Skip this check-in'):''}`)
 }
 function logWeight(w,d=today()){
  if(!(w>=50&&w<=1400))return toast('Check your weight in pounds.');
- commit(()=>{s.weights[d]=dec(w);if(d===today()&&s.resume<=today())delete s.resume},'Saved '+dec(w)+' lb')
+ if(d===today()&&val('weightAt')>T.clock())return toast('That time is in the future.');
+ commit(()=>putWeight(w,d,val('weightAt')),'Saved '+dec(w)+' lb')
 }
 function showBreak(){
  sheet('Travel & breaks',`<p class="hint">Pause today’s food log. On your return, Portion will ask for a weigh-in. You’ll also get an in-app check-in after three days without logging.</p>
@@ -127,24 +128,20 @@ function pause(until){
  if(!until||until<=today())return toast('Choose a future return date.');
  day=today();chat=false;tab='diary';commit(()=>{s.resume=until;delete s.skip},'Paused until '+short(until))
 }
-function training(t,auto=false){
- let a=s.work[day]||[],next=a.includes(t)?auto?a:a.filter(k=>k!==t):t==='Rest'?[t]:[...a.filter(k=>k!=='Rest'),t];
- commit(()=>{s.work[day]=next},next.length?next.join(' + ')+' logged':'Training cleared')
-}
 function addItems(items,msg,said=''){
  if(onBreak())return showBreak();
  if(!items.length||!items.every(E.valid))return toast('Check each food and amount.');
- const time=day===today()?new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
+ const moment=foodMoment;foodMoment=null;
  const k=num(E.sum(items).k);
  tab='diary';choice=null;
- commit(()=>{(s.foods[day]??=[]).push(...items.map(x=>({...x,time})));if(day===today()){s.last=day;delete s.skip}if(said)record(said,'Logged '+items.map(x=>dec(x.g)+' g '+x.name).join(', ')+'. '+k+' kcal. '+balance())},msg||'Logged '+k+' kcal · '+short(day))
+ commit(()=>{putFood(items,day,moment?.time,moment?.period);if(said)record(said,'Logged '+items.map(x=>dec(x.g)+' g '+x.name).join(', ')+'. '+k+' kcal. '+balance())},msg||'Logged '+k+' kcal · '+short(day))
 }
 function editFood(x,mode='new',i=null){
  edit={x,mode,i};let known=!!x.items;
  const convert=!known&&(!x.source||['Manual','Label','USDA FoodData Central','Open Food Facts'].includes(x.source));
  sheet(mode==='entry'?'Edit food':mode==='ingredient'?'Ingredient':'Check food',`
  ${photo?'<img id="previewPhoto" alt="Selected food" src="'+photo+'">':''}
- ${field('Food','foodname',x.name,'text','maxlength="90" placeholder="Name this food"')}
+ ${mode==='entry'?eventFields(x):''}${field('Food','foodname',x.name,'text','maxlength="90" placeholder="Name this food"')}
  <div class="grid">${field('Nutrition per · g','base',x.g==null?'':dec(x.g),'number',known?'readonly':'')}${field('Amount · g','grams',x.g==null?'':dec(x.g))}</div>
  ${convert?'<label class="row"><input id="converted" type="checkbox">I weighed it cooked but the label is for uncooked food</label><div class="stack" id="conversion" hidden><p class="hint">Weigh the full batch before and after cooking. Enter cooked grams eaten under Amount. Include oils separately.</p><div class="grid">'+field('Full batch raw · g','before')+field('Full batch cooked · g','after')+'</div></div>':''}
  <div class="grid">${['Calories · kcal','Protein · g','Carbs · g','Fat · g'].map((label,j)=>{let k=E.keys[j];return field(label,k,x[k]==null?'':dec(x[k]),'number',known?'readonly':'')}).join('')}</div>
@@ -170,7 +167,16 @@ function confirmFood(){
    b.state='cooked';b.source+=' · batch conversion'
  }
  const item=E.scale(b,read('grams'));if(!E.valid(item))return toast('Invalid portion.');
- if(mode==='entry')return commit(()=>s.foods[day][i]=item,'Food updated');
+ if(mode==='entry'){
+  const dest=val('eventDay'),at=val('eventTime');
+  if(!T.validDate(dest)||dest>today()||dest===today()&&at>T.clock()||at&&!T.validTime(at))return toast('Choose a valid past date and time.');
+  return commit(()=>{
+   if(at||x.at||dest!==day){item.at=at;item.time=T.display(at);item.zone=dest===day&&at===x.at?x.zone:T.zone()}
+   if(dest===day)s.foods[day][i]=item;
+   else{s.foods[day].splice(i,1);(s.foods[dest]??=[]).push(item);day=dest;s.last=Object.keys(s.foods).filter(d=>foods(d).length).sort().at(-1)}
+  },'Food updated')
+ }
+ if(mode==='review'&&edit.proposal){const {r,text}=edit.proposal;r.foods[i]=item;return showProposal(r,text)}
  if(mode==='review'){review[i]=item;return showReview()}
  if(mode==='ingredient'){if(i==null)meal.items.push(item);else meal.items[i]=item;return buildView()}
  addItems([item])
@@ -221,7 +227,7 @@ function saveMeal(log){
  if(log&&onBreak())return showBreak();
  const m={...meal,yieldG:y,portion},x=E.recipe(m.name,m.items,y,portion);
  if(!E.valid(x))return toast('Check meal values.');
- commit(()=>{s.meals.unshift(m);if(log){(s.foods[day]??=[]).push(x);if(day===today())s.last=day}},log?'Saved and logged '+num(x.k)+' kcal':'Saved '+m.name)
+ commit(()=>{s.meals.unshift(m);if(log)putFood([x],day)},log?'Saved and logged '+num(x.k)+' kcal':'Saved '+m.name)
 }
 function serve(i){
  const m=s.meals[i],t=E.sum(m.items);

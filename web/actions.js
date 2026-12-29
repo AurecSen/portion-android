@@ -1,44 +1,38 @@
 'use strict';
 function balance(){
- const x=E.sum(foods()),p=s.profile,target=currentPlan(day).target;
+ const x=E.sum(foods()),p=currentPlan(day),target=p.target;
  const rest=(goal,n,u)=>goal?num(Math.abs(goal-n))+u+(goal>=n?' left':' over'):'';
- return (target?rest(target,x.k,' kcal')+' · ':'')+num(x.k)+' kcal eaten.\n'+macros(x)+'.'+(p.protein?'\nProtein: '+rest(p.protein,x.p,' g')+'.':'')
+ return (target?rest(target,x.k,' kcal')+' · ':'')+num(x.k)+' kcal eaten.\n'+macros(x)+'.'+(p.protein?'\nProtein: '+rest(p.protein,x.p,' g')+'.':'')+(p.carbs?'\nCarbs: '+rest(p.carbs,x.c,' g')+'.':'')+(p.fat?'\nFat: '+rest(p.fat,x.f,' g')+'.':'')
 }
-function record(user,reply){
- const list=(s.chats[day]??=[]);list.push({user,reply});if(list.length>50)list.shift()
+function record(user,reply,source=""){
+ const list=(s.chats[day]??=[]);list.push({user,reply,source,...T.stamp()});if(list.length>50)list.shift()
 }
 function respond(user,msg){record(user,msg);persist();chat=true;render()}
 function chatView(){
  return `<div class="card"><h4>Diary · ${short(day)}</h4><div class="hint" style="margin-top:6px;white-space:pre-line">${esc(balance())}</div></div>
- ${(s.chats[day]||[]).map(m=>`<div class="chatline mine">${esc(m.user)}</div><div class="chatline">${esc(m.reply)}</div>`).join('')||`<div class="chatline">Log a meal, adjust a portion or check your totals. For weighed food, include raw or cooked.</div><div class="stack">${sampleTexts.slice(0,4).map(t=>btn('preset',esc(t),'soft',t)).join('')}</div>`}
+ ${(s.chats[day]||[]).map(m=>`<div class="chatline mine">${esc(m.user)}</div><div class="chatline">${esc(m.reply)}${m.loggedAt?' <small class="chatTime">'+esc([m.source,new Date(m.loggedAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})].filter(Boolean).join(" · "))+'</small>':''}</div>`).join('')||`<div class="chatline">Log a meal, adjust a portion or check your totals. For weighed food, include raw or cooked.</div><div class="stack">${sampleTexts.slice(0,4).map(t=>btn('preset',esc(t),'soft',t)).join('')}</div>`}
  ${choice?`<div class="grid">${btn('state','Cooked','soft','cooked')}${btn('state','Raw / dry','soft','raw')}</div>`:''}`
 }
-const sampleTexts=['2 eggs and 1 banana','180g cooked chicken, 150g rice','How much protein is left?','I did BJJ today','Change the last one to 120g'];
+const sampleTexts=['I did 90 min hard BJJ this morning',"I’m lifting tonight",'2 eggs and 1 banana','180g cooked chicken, 150g rice','How much protein is left?','Change the last one to 120g'];
 function sendText(t){
- if(!t)return;
- $('ask').value='';const l=t.trim().toLowerCase().replace(/[!?\.]+$/,'');
+ if(!t)return;dateRefresh();if(!$('scrim').hidden)return;
+ $('ask').value='';if(localInput(t))return;
+ if(foodMoment)t=foodMoment.text;const l=t.trim().toLowerCase().replace(/[!?\.]+$/,'');
  if(l==='undo')return doUndo();
- if(/^(how (much|many)|what|where|show me|do i|am i|can i|calories left|macros|remaining|total|protein left)/.test(l)&&/(left|remaining|so far|have i|did i|eaten|my|budget|target|total|macros|over|more|today|day)/.test(l))return respond(t,balance());
+ if(/^(how (much|many)|what|where|show me|do i|am i|can i|calories left|macros|remaining|total|protein left)/.test(l)&&/(left|remaining|so far|have i|did i|eaten|my|budget|target|total|macros|over|more|today|day)/.test(l))return respond(t,balance()+projection());
  if(/^(how (many|much)|what).*?(?:in|for) /.test(l)){
    const names=l.split(/\b(?:in|for) /).at(-1),r=E.parse(names,s.meals);
    if(r.items.length&&!r.choices.length&&!r.unknown.length){const x=E.sum(r.items);return respond(t,'Estimate for '+r.items.map(x=>dec(x.g)+' g '+x.name).join(', ')+': '+num(x.k)+' kcal · '+macros(x)+'. No changes made.')}
    return respond(t,'Include an amount and whether it was weighed raw or cooked. No changes made.')
  }
  if(/^(travel|pause|take a break|i.m traveling|break mode)/.test(l)){showBreak();const m=l.match(/(\d+)\s*days?/);if(m&&+m[1]<=365)$('resumeDate').value=E.shift(today(),+m[1]);return}
- if(/^(set |update |my )?(tdee|goal|maintenance|targets)/.test(l)){setup();const v=l.match(/(\d{4})/);if(l.includes('tdee')&&v){$('tdee').value=v[1];calc()}return}
+ if(/^(set |update |my )?(tdee|goal|maintenance|targets)/.test(l)){setup();if(/tdee|maintenance/.test(l)&&['fixed','variable'].includes(val('planMode'))){$('planMode').value='tdee';calc()}const v=l.match(/(\d{4})/);if(l.includes('tdee')&&v){$('tdee').value=v[1];calc()}return}
  if(/^(save (this|that|meal)|create (a )?meal)/.test(l))return pickMeal();
  if(onBreak())return showBreak();
  if(day===today()&&/^yesterday\b/.test(l)){day=E.shift(day,-1);choice=null;return sendText(t.replace(/^yesterday[,\s]*/i,''))}
  if(/\b(yesterday|tomorrow|last night)\b/.test(l))return respond(t,'Pick the day in the diary, then send the entry without a date. Nothing logged.');
  const mass=l.match(/^(?:i weigh(?:ed)?(?: in)?(?: at)?|my weight(?: is)?|weigh[ -]?in|weight|i.m|i am|log weight)?\s*:?\s*(\d{2,3}(?:\.\d+)?)\s*(lbs?|pounds?|kg)?(?: today)?$/);
- if(mass&&(mass[2]||/weigh/.test(l))){let w=+mass[1]*(mass[2]==='kg'?2.20462262:1);if(w<50||w>1400)return respond(t,'Check that weight. Try “weight 175 lb”.');chat=true;return commit(()=>{record(t,'Weight saved at '+dec(w)+' lb.');s.weights[day]=dec(w);if(day===today()&&s.resume<=today())delete s.resume},'Weight saved')}
- const skipped=l.match(/^(?:i )?(?:didn.t|did not|skipped|no) (?:do )?(bjj|lifting|weights|training|workout)(?: today)?$/);
- if(skipped){const v=skipped[1],remain=(s.work[day]||[]).filter(x=>x!==(v==='bjj'?'BJJ':'Lifting'));if(!remain.length||['workout','training'].includes(v))training('Rest',true);else commit(()=>s.work[day]=remain,'Training updated');return}
- const sessions=[/\b(bjj|jiu[\s-]?jitsu|rolled|grappling)\b/.test(l)&&'BJJ',/\b(lift(ed|ing)?|weight[\s-]?lifting|weights|strength training)\b/.test(l)&&'Lifting'].filter(Boolean);
- if(/^(rest( day)?|no (training|workout)|i rested)( today)?$/.test(l))sessions.push('Rest');
- if(sessions.length&&!/\b(no|not|didn.t|skipped|tomorrow|will|might|going to|ate|had)\b/.test(l.replace(/^no (training|workout)/,'rest'))&&!t.includes('?')){
-  chat=true;return commit(()=>{s.work[day]=sessions.includes('Rest')?['Rest']:[...new Set([...(s.work[day]||[]).filter(v=>v!=='Rest'),...sessions])];record(t,'Recorded '+sessions.join(' and ')+'. Your daily budget stays the same because TDEE includes usual training.')},'Training saved')
- }
+ if(mass&&(mass[2]||/weigh/.test(l))){let w=+mass[1]*(mass[2]==='kg'?2.20462262:1);if(w<50||w>1400)return respond(t,'Check that weight. Try “weight 175 lb”.');chat=true;return commit(()=>{record(t,'Weight saved at '+dec(w)+' lb.');putWeight(w,day,foodMoment?.time)},'Weight saved')}
  if(/^(change|actually|make|edit|it was|that was|i meant|update|set|correct)\b/.test(l)&&foods().length){
   const a=E.amount(l);
   if(a&&/^(g|k|o|lb|pound)/.test(a.u)){
@@ -52,7 +46,7 @@ function sendText(t){
  }
  if(/^(delete|remove) (the )?(last|previous)/.test(l)&&foods().length)return remove(foods().length-1,t);
  if(choice&&/^(it was |weighed |i weighed it )?(cooked|raw|dry|uncooked)$/.test(l)){
-   const {parts,index}=choice;parts[index]+=(/raw|dry|uncooked/.test(l)?' raw':' cooked');t=parts.join(', ')
+   const {parts,index}=choice;foodMoment=choice.moment;parts[index]+=(/raw|dry|uncooked/.test(l)?' raw':' cooked');t=parts.join(', ')
  }
  choice=null;
  if(/^\d{8,14}$/.test(l))return lookup(l);
@@ -60,7 +54,7 @@ function sendText(t){
  if(/calories|kcal/.test(l)&&/protein/.test(l)&&/carb/.test(l))return editFood(E.parseLabel(t));
  const r=E.parse(t,s.meals);
  if(r.choices.length){
-  const c=r.choices[0];choice={parts:r.parts,index:c.index};return respond(t,'Did you weigh the '+c.food+' cooked or raw? I’ll keep the rest of this meal together.')
+  const c=r.choices[0];choice={parts:r.parts,index:c.index,moment:foodMoment};return respond(t,'Did you weigh the '+c.food+' cooked or raw? I’ll keep the rest of this meal together.')
  }
  if(r.unknown.length||!r.items.length||t.includes('?')){
   if(assistant()!=='basic')return requestAI(t);
@@ -71,18 +65,21 @@ function sendText(t){
  if(r.guesses)return showReview(r.items,'I estimated at least one portion. Tap it to adjust the grams.');
  addItems(r.items,'Logged '+num(E.sum(r.items).k)+' kcal',t)
 }
-function remove(i,text){commit(()=>{const x=s.foods[day].splice(i,1)[0];if(text)record(text,'Removed '+x.name+'. '+balance())},'Removed food')}
+function remove(i,text){commit(()=>{const x=s.foods[day].splice(i,1)[0];s.last=Object.keys(s.foods).filter(d=>foods(d).length).sort().at(-1);if(text)record(text,'Removed '+x.name+'. '+balance())},'Removed food')}
 function doUndo(){
  if(!undo)return toast('No recent change to undo.');
  s=JSON.parse(undo);undo=null;choice=null;persist();closeSheet();render();toast('Change undone')
 }
 function showInfo(){
  sheet('Sources & privacy',`<h3>Food values</h3><p class="hint">Common foods use rounded reference estimates. Brand, oil, cut and cooking method matter. Verify each match with your package. Barcode and brand lookup use Open Food Facts contributors (ODbL) and food search uses USDA FoodData Central. Only the barcode or search words are sent for lookups.</p>
- <h3>Daily estimate</h3><p class="hint">Your entered TDEE includes usual exercise. An optional adult goal estimates a daily deficit as pounds to lose × 3,500 ÷ days left. This simple estimate changes after weigh-ins and is not a prediction. Portion limits the deficit to the smallest of 500 kcal, 20% of TDEE, and the amount above 1,500 kcal. These are app limits. Personal needs vary.</p>
+ <h3>Daily estimate</h3><p class="hint">The standard TDEE mode includes usual exercise. Training days uses saved targets and fixed mode always uses the same target. In Rest TDEE mode, active minutes and weight estimate net energy using (MET − 1) × kg × hours. BJJ effort uses 5.3, 7.8 or 10.3 MET and lifting uses 3.5, 5 or 6 MET. Values approximate activities in the 2024 Adult Compendium. The middle BJJ value is interpolated. An optional adult goal estimates a daily deficit as pounds to lose × 3,500 ÷ days left. This simple estimate changes after weigh-ins and is not a prediction. Portion limits the deficit to the smallest of 500 kcal, 20% of TDEE, and the amount above 1,500 kcal. These are app limits. Personal needs vary.</p>
  <p class="hint">For adults 20+ only. Weight-loss planning excludes pregnancy, breastfeeding and targets below BMI 18.5. For medical or athletic weight management consult a qualified clinician. See CDC Healthy Weight and the NIH Body Weight Planner.</p>
- <h3>Stored here</h3><p class="hint">Food, chat and weights stay on this device. No account or sync. Clearing app or browser data removes the diary. Images are processed in memory. Local models download from jsDelivr and Hugging Face. Optional Gemini receives the messages or photos you send to it and current nutrition totals. Review AI estimates before logging.</p>`)
+ <h3>Stored here</h3><p class="hint">The diary is stored on this device without automatic sync. Clearing app or browser data removes the diary. Images are processed in memory. Optional raia requests send your message, selected diary, targets, recent weight trend, sessions and attached photos to your chosen raia workspace. It may retain them. Local models download from jsDelivr and Hugging Face. Optional Gemini receives the messages or photos you send to it and current nutrition totals. Review AI estimates before logging.</p>`)
 }
 const actions={
+ importRaia:importReply,
+ openPlans:d=>{sheet(short(d),sessions(d).map((x,i)=>btn('futureSession',x.kind+' '+timeLabel(x),'soft',i)).join(''));actions.futureSession=i=>showSession(sessions(d)[i].kind,+i,d)},
+ session:i=>showSession(sessions()[+i].kind,+i),restDay:markRest,tomorrow:()=>{const d=E.shift(today(),1);sheet('Tomorrow',sessions(d).map((x,i)=>btn('futureSession',x.kind+' '+timeLabel(x),'soft',i)).join(''));actions.futureSession=i=>showSession(sessions(d)[i].kind,+i,d)},
  pickMeal,makeSelection,
  quickMeal:i=>{const m=s.meals[i];addItems([E.recipe(m.name,m.items,m.yieldG,m.portion)])},
  quickFood:i=>addItems([recent()[i]]),
@@ -96,11 +93,11 @@ const actions={
  weigh:d=>weigh(d||(tab==='diary'?day:today())),saveWeight:d=>logWeight(read('lb'),d),
  skip:()=>commit(()=>{s.skip=today();delete s.resume},'Check-in skipped'),
  training:t=>training(t),ai:()=>aiSettings(),setAI:()=>saveAI(),swap:changeMode,
- budget:()=>sheet('Daily balance',`<p style="white-space:pre-line">${esc(balance())}</p><p class="hint">${esc(currentPlan(day).note)}</p>${btn('setup','Change targets','primary')}`),
- example:()=>actions.preset(sampleTexts[0]),preset:t=>{closeSheet();$('ask').value=t;$('ask').focus()},state:v=>sendText(v),
+ budget:balanceInfo,
+ example:()=>actions.preset("2 eggs and 1 banana"),preset:t=>{closeSheet();$('ask').value=t;$('ask').focus()},state:v=>sendText(v),
  add:()=>sheet('Add food',box('write','chat','Describe a meal','Log multiple foods in one message.')+box('camera','cam','Scan food','Label, barcode or plate.','','green')+box('search','scan','Find a food','Search by name or barcode.')+box('manual','edit','Enter nutrition','Use values from a package.','','gold')+btn('nav','Saved meals','soft','meals')),
  write:()=>{closeSheet();$('ask').focus()},manual:()=>editFood({}),entry:i=>editFood(foods()[i],'entry',+i),reuse:i=>editFood(recent()[i]),
- remove:i=>remove(+i),confirmFood,fix:i=>editFood(review[i],'review',+i),dropReview:i=>{review.splice(i,1);showReview()},logReview:()=>addItems(review),
+ remove:i=>remove(+i),confirmFood,fix:i=>editFood(review[i],'review',+i),dropReview:i=>{if(edit?.proposal){const {r,text}=edit.proposal;r.foods.splice(+i,1);if(!r.foods.length)delete r.saveMeal;return showProposal(r,text)}review.splice(i,1);showReview()},logReview:()=>addItems(review),
  known:t=>showReview(E.parse(t,s.meals).items),build,serve,dropIngredient:i=>{captureMeal();meal.items.splice(i,1);buildView()},
  modifyIngredient:i=>{captureMeal();editFood(meal.items[i],'ingredient',+i)},manualIngredient:()=>{captureMeal();editFood({},'ingredient')},
  parseBatch:()=>{captureMeal();const r=E.parse(val('batchAsk'),s.meals);if(r.choices.length||r.unknown.length||!r.items.length)return toast('Include grams and raw or cooked. Use the label for unknown foods.');meal.items.push(...r.items);buildView()},
@@ -110,7 +107,7 @@ const actions={
  deleteMeal:i=>commit(()=>s.meals.splice(i,1),'Saved meal removed'),
  confirmLocal:()=>{const name=val('localName');if(!name)return toast('Enter a food name.');searchForm(name);lookup(name)},fallback:q=>{scanTicket++;stopModel();searchForm(q);if(val('find'))lookup(val('find'))},camera:()=>camera(),photoMode:m=>selectPhoto(m),search:q=>searchForm(q),lookup:()=>lookup(val('find')),result:i=>openResult(i),typeLabel:()=>editFood({},scanMode==='ingredient'?'ingredient':'new'),
  readText:()=>editFood(E.parseLabel($('labelText').value)),inspect:()=>inspectPhoto(),aiPhoto:()=>requestAI(val('description'),photo),labelIngredient:()=>{captureMeal();camera(true)},dish:n=>searchForm(n),
- reset:()=>{if(demo){s=sample();persist();undo=null;go('diary',today());toast('Sample diary reset')}}
+ reset:()=>{if(demo){s=T.migrate(sample());persist();undo=null;go('diary',today());toast('Sample diary reset')}}
 };
 function back(){
  if(!$('scrim').hidden){closeSheet();return true}
@@ -135,8 +132,7 @@ $('cam').innerHTML=icon('cam',23);$('cam').onclick=()=>camera();$('send').innerH
 $('mode').onclick=changeMode;$('reset').onclick=actions.reset;
 $('samples').innerHTML=sampleTexts.map(t=>btn('preset',esc(t)+icon('arrow',16),'',t)).join('');
 $('sizes').onclick=e=>{if(!e.target.dataset.width)return;document.documentElement.style.setProperty('--size',e.target.dataset.width+'px');$('phone').classList.toggle('narrow',e.target.dataset.width==='360');for(const el of $('sizes').children)el.classList.toggle('active',el===e.target)};
-function refreshDate(){if(lastDay!==today()&&$('scrim').hidden){if(day===lastDay)day=today();lastDay=today();choice=null;render()}}
-document.addEventListener('visibilitychange',refreshDate);setInterval(refreshDate,60000);
+document.addEventListener('visibilitychange',dateRefresh);window.addEventListener('focus',dateRefresh);setInterval(dateRefresh,15000);
 load();render(true);
-if(!demo&&!s.profile.tdee&&!s.last)setup();
+if(!demo&&!hasPlan(s.profile)&&!s.last)setup();
 else if(E.needsCheck(s,today())&&!onBreak())weigh(today());

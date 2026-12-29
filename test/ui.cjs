@@ -11,6 +11,45 @@ function open(t,raw='',android=false){
  const set=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new dom.window.Event('input',{bubbles:true}))};
  return {d,$,send,click,set,data,win:dom.window,log:()=>data().foods[Object.keys(data().foods).sort().at(-1)]}
 }
+test('Mixed chat keeps planned exercise out of the budget and logs just the described food',t=>{
+ const {click,send,data,$}=open(t,'',true);click('savePlan');
+ send("I did 90 minutes of BJJ this morning, pretty intense rolling. I'm lifting tonight. I had 180g cooked chicken and 200g cooked rice. How much can I eat tonight?");
+ const d=Object.keys(data().sessions)[0];
+ assert.ok(d,$('page').textContent);const xs=data().sessions[d];assert.equal(xs.length,2);
+ assert.equal(xs[0].minutes,90);assert.equal(xs[0].intensity,'hard');
+ assert.equal(xs[1].status,'planned');assert.equal(data().foods[d].length,2);assert.match($('page').textContent,/2,630/);
+ click('nav','diary');assert.match($('page').textContent,/2,390/);send('I lifted today');click('nav','diary');
+ assert.match($('page').textContent,/2,630/);assert.equal(data().sessions[d].length,2);
+ send('undo');assert.deepEqual(data().work[d],['BJJ'])
+});
+test('Late workout, meal and weigh-in retain the original date and time',t=>{
+ const {send,data,click}=open(t,'',true);click('savePlan');send('Yesterday I did 60 min BJJ at 6:30 am');
+ const d=Object.keys(data().sessions)[0];assert.equal(data().sessions[d][0].time,'06:30');
+ send('Yesterday I ate 2 eggs at 8:15 am');assert.equal(data().foods[d][0].at,'08:15');assert.ok(data().foods[d][0].loggedAt);
+ send('Yesterday I weighed 178 lb at 7 am');assert.equal(data().weights[d],178);assert.equal(data().weightTimes[d].at,'07:00');
+ send('I am lifting tomorrow at 6 pm');assert.equal(Object.keys(data().sessions).length,2);
+});
+test('New session form saves effort, future plan and removal, without overwriting a rest day',t=>{
+ const {set,click,$,data}=open(t,'',true);click('savePlan');click('training','BJJ');set('minutes',60);set('effort','moderate');set('status','planned');click('commitSession');
+ assert.match($('page').textContent,/2,050/);assert.match($('page').textContent,/2,390/);
+ click('session','0');set('status','done');click('commitSession');assert.match($('page').textContent,/2,390/);
+ click('session','0');click('removeSession');assert.match($('page').textContent,/2,050/);assert.equal(Object.values(data().sessions)[0].length,0);
+});
+test('raia request uses current clock, isolated device and review before changing local data',async t=>{
+ const {click,set,$,win,send,log,data}=open(t);
+ click('nav','plan');click('ai');$('provider').value='raia';$('provider').onchange();set('raKey','fake-test-credential');click('setAI');
+ const seen=[];win.fetch=async(url,opts)=>{seen.push([url,JSON.parse(opts.body)]);return {ok:true,json:async()=>url.endsWith('/users')?{id:'user'}:url.endsWith('/conversations')?{id:'thread'}:{message:JSON.stringify({reply:'Review.',foods:[{name:'Bean stew',g:300,k:338,p:14,c:48,f:10}],saveMeal:'Stew',sessions:[{kind:'Lifting',status:'planned',minutes:60}]})}}};
+ send('I ate a stew. Save as Stew');await new Promise(resolve=>setTimeout(resolve,30));
+ assert.equal(log().length,4);assert.equal(seen.length,3,$('sheet').textContent);
+ const c=JSON.parse(seen[2][1].context);assert.ok(c.zone);assert.equal(c.now.slice(0,10),c.today);
+ assert.equal(c.selectedDate,c.today);assert.ok(!JSON.stringify(data()).includes('fake-test-credential'));
+ click('confirmRaia');assert.equal(log().length,5);assert.equal(data().meals[0].name,'Stew');click('undo');assert.equal(log().length,4)
+});
+test('Session-only keys and unsafe assistant replies do not write to the diary',async t=>{
+ const {click,set,$,win,send,log}=open(t);click('nav','plan');click('ai');$('provider').value='raia';$('provider').onchange();set('raKey','fake-test-credential');click('setAI');
+ win.fetch=async(url)=>({ok:true,json:async()=>url.endsWith('messages')?{message:'{"reply":"Bad","foods":[{"name":"X","g":1,"k":900,"c":1,"p":1,"f":1}]}'}:{id:'mock'}});
+ send('some unknown food');await new Promise(resolve=>setTimeout(resolve,20));assert.match($('sheet').textContent,/No diary changes/);assert.equal(log().length,4)
+});
 test('Quick log uses the selected day and serving size, supports undo and respects a break',t=>{
  const {click,log,data,$}=open(t);
  click('date');click('prev');const dates=Object.keys(data().foods).sort(),yesterday=dates.at(-2),before=data().foods[yesterday].length;

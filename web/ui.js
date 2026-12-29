@@ -32,7 +32,7 @@ const row=(a,v,i,title,sub,right=icon('right',17))=>btn(a,`${i}<span class="grow
 const foodRow=(x,i,a='entry')=>row(a,i,foodIcon(x),x.name,[dec(x.g)+' g',x.state,x.time].filter(Boolean).join(' · '),`<b>${num(x.k)}</b>`);
 const box=(a,i,title,sub,v='',color='blue')=>btn(a,`${tile(i,color)}<span class="grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>${icon('right',18)}`,'box',v);
 function overview(){
- const x=E.sum(foods()),{target}=currentPlan(day),left=target-x.k,p=s.profile;
+ const x=E.sum(foods()),{target}=currentPlan(day),left=target-x.k,p=currentPlan(day);
  const dietary=[['Protein',x.p,p.protein],['Carbs',x.c,p.carbs],['Fat',x.f,p.fat]];
  const ratio=target?Math.min(1,x.k/target):0;
  const ticks=Array.from({length:81},(_,i)=>`<path d="M${i*4+2} 25v-${i%10===0?22:i%5===0?16:11}" stroke="${ratio&&i/80<=ratio?'var(--bright)':'var(--tick)'}"/>`).join('');
@@ -52,7 +52,7 @@ function diary(){
  <div class="title"><h3>Food log</h3>${paused?'':tools}</div>
  ${log.length?log.map((x,i)=>foodRow(x,i)).join(''):paused?'<p class="hint">No entries.</p>':empty}
  <div class="title"><h3>Training</h3>${btn('weigh',icon('weight',17)+(w?dec(w)+' lb':'Weigh in'),'flat secondary')}</div>
- <div class="training">${['BJJ','Lifting','Rest'].map((a,i)=>`<button data-go="training" data-value="${a}" aria-pressed="${session.includes(a)}">${icon(['gi','lift','rest'][i],19)}${a}</button>`).join('')}</div>`
+ ${trainingSummary()}`;
 }
 function mealsView(){
  const quick=(x,i,isMeal=false)=>`<div class="quick">${row(isMeal?'serve':'reuse',i,foodIcon(x),x.name,dec(x.g)+' g'+(isMeal?' per serving':x.state?' · '+x.state:''),`<b>${num(x.k)}</b>`)}${btn(isMeal?'quickMeal':'quickFood',icon('add',20),'icon',i,'Log '+dec(x.g)+' g '+x.name)}</div>`;
@@ -71,7 +71,7 @@ function trendsView(){
  <div class="stack"><div class="card"><h4>Last 7 days</h4><h2 style="margin:8px 0">${logged.length?num(logged.reduce((a,b)=>a+b,0)/logged.length)+' kcal / day':'No food logged yet'}</h2><small>Average for ${logged.length} days with entries</small>
  <div class="week">${ds.map((d,i)=>btn('jump',`<small>${data[i]===null?'·':num(data[i])}</small><i style="height:${(data[i]||0)/max*70}px;opacity:${data[i]===null?.2:1}"></i><small>${short(d,{weekday:'narrow'})}</small>`,'slot',d,short(d))).join('')}</div>
  <div class="between">${['BJJ','Lifting','Rest'].map(t=>`<small>${t} · ${ds.filter(d=>s.work[d]?.includes(t)).length}</small>`).join('')}</div></div>
- <div class="card"><div class="between"><h3>Body weight</h3><small>${s.profile.goal?'Goal '+s.profile.goal+' lb':''}</small></div>
+ ${trendSummary()}<div class="card"><div class="between"><h3>Body weight</h3><small>${s.profile.goal?'Goal '+s.profile.goal+' lb':''}</small></div>
  ${ws.length?`<h2 style="margin-top:10px">${dec(ws.at(-1))} lb</h2>`:'<p class="hint">Add your first weight to start a chart.</p>'}
  ${ws.length>1?`<svg viewBox="0 0 290 110" class="chart" aria-label="Weight over the last ${ws.length} weigh-ins"><path d="M5 13H285M5 55H285M5 96H285" stroke="var(--line)"/><polyline points="${pts.join(' ')}" stroke="var(--green)" fill="none" stroke-width="2"/>${pts.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="var(--green)"/>`).join('')}</svg><div class="between"><small>${short(dates[0])}</small><small>${short(dates.at(-1))}</small></div>`:''}</div></div>
  <div class="title"><h3>Weigh-ins</h3></div>${dates.reverse().map(d=>row('weigh',d,tile('weight','green'),short(d,{year:'numeric',month:'short',day:'numeric'}),s.weights[d]+' lb',icon('edit',18))).join('')}`
@@ -79,9 +79,9 @@ function trendsView(){
 function settings(){
  const p=s.profile,plan=currentPlan(),w=weight();
  return `<div class="title"><h1>Plan</h1></div><div class="stack">
- <div class="card stack"><div class="between"><h4>Daily target</h4><small>${p.tdee?'TDEE '+num(p.tdee):''}</small></div>
+ <div class="card stack"><div class="between"><h4>Daily target</h4><small>${modes[p.mode||"tdee"]}</small></div>
  <h1>${plan.target?num(plan.target)+' kcal':'Start your plan'}</h1><p class="hint">${plan.note} ${plan.limited&&plan.eta?'Estimated date at this pace: '+short(plan.eta,{month:'short',day:'numeric',year:'numeric'})+'.':''}</p>
- ${p.tdee?`<div class="between"><small>${w?w+' lb':'No weight'} ${p.height?'· '+p.height+' cm':''}</small><small>${p.goal?p.goal+' lb by '+short(p.end):'Maintenance'}</small></div>`:''}${btn('setup',p.tdee?'Change targets':'Set up targets','primary')}</div>
+ ${hasPlan(p)?`<div class="between"><small>${w?w+' lb':'No weight'} ${p.height?'· '+p.height+' cm':''}</small><small>${p.goal?p.goal+' lb by '+short(p.end):'Maintenance'}</small></div>`:''}${btn('setup',hasPlan(p)?'Change targets':'Set up targets','primary')}</div>
  ${box('weigh','weight','Weigh in','Update your weight and plan.','','green')}
  ${box('break','pause','Travel & breaks',s.resume?'Return on '+short(s.resume):'Pause logging and check in on return.','','gold')}
  ${box('ai','chat','Assistant',aiLabel())}

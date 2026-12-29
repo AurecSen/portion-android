@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#fffdf7">
+<meta name="color-scheme" content="light dark">
+<title>Portion | Food diary</title>
+<style>/*CSS*/</style></head>
+<body>
+<aside id="desktop">
+ <div class="desktopMark">Portion</div>
+ <h1>Phone preview</h1>
+ <p id="scope"></p>
+ <h4>Screen width (px)</h4>
+ <div class="switch" id="sizes"><button data-width="360">360</button><button data-width="393" class="active">393</button><button data-width="430">430</button></div>
+ <h4>Try logging</h4>
+ <div id="samples"></div>
+ <div class="line"></div>
+ <button class="flat" id="mode"></button>
+ <button class="flat" id="reset">Reset sample diary</button>
+ <p class="tiny">Saved in this browser. Your Android diary stays separate.</p>
+</aside>
+<main id="phone">
+ <header id="top"></header>
+ <section id="page"></section>
+ <div id="pop" role="status" aria-live="polite" hidden></div>
+ <footer id="bottom">
+  <form id="composer" autocomplete="off"><button aria-label="Scan food" id="cam" type="button"></button><input aria-label="Message Portion" id="ask" enterkeyhint="send" placeholder="Log food or ask a question…" maxlength="600"><button id="send" aria-label="Send" type="submit"></button></form>
+  <nav id="nav"></nav>
+ </footer>
+ <div id="scrim" hidden><section id="sheet" role="dialog" aria-modal="true" aria-labelledby="title"></section></div>
+ <input type="file" accept="image/*" id="file" hidden>
+ <input type="file" accept="image/*" capture="environment" id="snap" hidden>
+</main>
+<script>/*ENGINE*/</script><script>/*UI*/</script><script>/*VISION*/</script><script>/*MAIN*/</script>
+</body></html>

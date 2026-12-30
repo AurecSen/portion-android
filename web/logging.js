@@ -12,7 +12,8 @@ function putFood(items,d,at='',period=''){
 function putSession(x){
  const xs=s.sessions[x.date]??=[];
  const match=xs.findIndex(a=>a.kind===x.kind&&(!x.time||a.time===x.time||!a.time)&&a.status===x.status);
- const planned=xs.findIndex(a=>a.kind===x.kind&&a.status==='planned');
+ const timed=xs.findIndex(a=>a.kind===x.kind&&a.status==='planned'&&a.time===x.time);
+ const planned=timed>=0?timed:xs.findIndex(a=>a.kind===x.kind&&a.status==='planned');
  const i=x.status==='done'&&planned>=0?planned:match;
  const old=xs[i]||{};
  const next={...old,...x,minutes:x.minutes??old.minutes,intensity:x.intensity||old.intensity||'',time:x.time||old.time||'',...T.stamp()};
@@ -22,11 +23,11 @@ function putSession(x){
 }
 function projection(d=day){
  const xs=sessions(d),p=currentPlan(d);
- if(!xs.some(x=>x.status==='planned'))return '';
- const b=T.budget(s,d,{sessions:xs.map(x=>({...x,status:'done'}))});
- return b.target?'\nIf you complete your plans, '+num(b.target)+' kcal total, '+num(b.target-E.sum(foods(d)).k)+' kcal remaining'+(b.carbs?', '+num(b.carbs)+' g carbs total':'')+'.':''
+ if(d<s.planningFrom||!xs.some(x=>x.status==='planned')||!p.target)return '';
+ const without=T.budget(s,d,{sessions:xs.filter(x=>x.status==='done')});
+ return without.target!==p.target?'\n'+num(p.target)+' kcal target including planned training.':''
 }
-function applyLog(r,text,source=''){
+function applyLog(r,text,source='',ticket){
  const d=r.date||day,xs=r.sessions||[],foodsToAdd=r.foods||[];
  if(!T.validDate(d)||d>today()||r.time&&!T.validTime(r.time)||d===today()&&r.time>T.clock()||xs.some(x=>!T.validSession(x)))return toast('Check your local date and time. Only plans can be in the future.');
  if(r.weightLb!=null&&(!Number.isFinite(r.weightLb)||r.weightLb<50||r.weightLb>1400))return toast('Check the weight in pounds.');
@@ -41,6 +42,7 @@ function applyLog(r,text,source=''){
  if(r.template&&!foodsToAdd.length)notes.push('No food added to the diary.');
  if(!notes.length)return respond(text,r.reply||'No changes.');
  return commit(()=>{
+  acknowledge(ticket);
   xs.forEach(putSession);
   if(r.weightLb)putWeight(r.weightLb,d,r.time);
   if(foodsToAdd.length)putFood(foodsToAdd,d,r.time,r.period);
@@ -55,9 +57,29 @@ function applyLog(r,text,source=''){
 }
 function parseWorkoutMessage(text){
  const t=text.toLowerCase().replace(/[’]/g,"'");
- if(!/\b(?:bjj+j*|jiu[\s-]?jitsu|grappling|rolling|rolled|lift(?:ing|ed)?|weightlifting|weights|strength training|rest day|rested|no training|no workout)\b/.test(t)&&!/^rest[.!]?$/.test(t))return false;
- const z=T.when(text,day),saysNo=/\b(skip(?:ped)?|didn't|did not|no|cancel(?:led)?|won't|not going|rest(?:ed)?(?: day)?)\b/.test(t);
- if(/^(?:what|can|how|will|do|should|if |did i|is |would|could|am i|when|why)/.test(t.trim())||(/\?/.test(t)&&!/[.!]\s+/.test(t))){
+ const z=T.when(text,day),saysNo=/\b(skip(?:ped|ping)?|didn't|did not|no|cancel(?:led|ed)?|delete|remove|won't|not going|not lifting|not doing|rest(?:ed)?(?: day)?)\b/.test(t);
+ const quick=/^(?:i (?:did it|finished(?: it)?|skipped it|didn't go)|done|skip(?: it)?|cancel (?:it|my workout)|workout (?:done|complete))[.!]?$/.test(t.trim());
+ if(quick){
+  const plans=sessions().filter(x=>x.status==='planned');
+  if(plans.length===1){resolveSession(day,sessions().indexOf(plans[0]),!saysNo,text);return true}
+  if(plans.length>1){respond(text,'Which workout? You can say “I lifted” or “Skip BJJ”.');return true}
+  return false
+ }
+ if(!/\b(?:bjj+j*|jiu[\s-]?jitsu|grappling|rolling|rolled|lift(?:ing|ed)?|weight[\s-]?lifting|weights|strength training|rest day|rested|no training|no workout)\b/.test(t)&&!/^rest[.!]?$/.test(t)){
+  if(!z.error&&/^(?:(?:i(?:'m| am| will|'ll)? )?(?:(?:plan(?:ning)?|going) to |gonna )?)?(?:(?:do )?(?:a )?work ?out|work(?:ing)? out|(?:go(?:ing)? to (?:the )?)?gym|training)(?: later| tonight| today| tomorrow| at \d{1,2}(?::\d\d)? ?[ap]m)*[.!]?$/.test(t.trim())){
+   chat=true;render();
+   sheet('Which workout?',T.kinds.map(k=>btn('pickTraining',k,'soft',k)).join(''));
+   actions.pickTraining=k=>{
+    closeSheet();
+    const x=T.workout(k+' '+text,day);
+    if(!x||x.error)return toast('Check the workout time.');
+    x.status='planned';applyLog({date:day,sessions:[x]},text)
+   };
+   return true
+  }
+  return false
+ }
+ if(/^(?:(?:what|can|how|should|if|is|would|could|when|why)\b|(?:do|did|will|am) i\b)/.test(t.trim())||(/\?/.test(t)&&!/[.!]\s+/.test(t))){
   if(assistant()==='raia')requestAI(text);
   else {
    const d=!z.error&&z.date<=today()?z.date:day;
@@ -68,12 +90,17 @@ function parseWorkoutMessage(text){
   }return true
  }
  if(saysNo){
-  if(z.error||z.date>today()||/\b(and|but|ate|had|then|since)\b/.test(t)){respond(text,'Which date and workout should I change? Nothing changed.');return true}
-  day=z.date;
-  const k=T.workout(text,day)?.kind;
+  if(z.error||/\b(and|but|ate|had|then|since)\b/.test(t)){respond(text,'Which date and workout should I change? Nothing changed.');return true}
+  if(z.date<=today())day=z.date;
+  const k=T.workout(text,z.date)?.kind,list=sessions(z.date);
+  const planned=list.filter(x=>x.status==='planned'&&(!k||x.kind===k)&&(!z.time||x.time===z.time));
+  if(planned.length===1){resolveSession(z.date,list.indexOf(planned[0]),false,text);return true}
+  if(planned.length>1){respond(text,'Which planned session should I skip? Include its time.');return true}
+  if(z.date>today()||/\b(later|plan(?:ned)?|cancel|skip(?:ped|ping)?)\b/.test(t)){respond(text,'No matching plan for '+short(z.date)+'.');return true}
   if(!k){if(s.work[day]?.includes('Rest'))respond(text,'Rest day already recorded.');else training('Rest');return true}
-  const list=sessions(day);if(!list.some(x=>x.kind===k)){respond(text,'No '+k+' recorded for '+short(day)+'.');return true}
-  chat=true;commit(()=>{s.sessions[day]=list.filter(x=>x.kind!==k);T.sync(s,day);record(text,'Removed '+k+' for '+short(day)+'. '+balance())},'Training updated');return true
+  const done=list.filter(x=>x.kind===k&&x.status==='done'&&(!z.time||x.time===z.time));
+  if(done.length!==1){respond(text,done.length?'Which session? Include its time.':'No '+k+' recorded for '+short(day)+'.');return true}
+  chat=true;commit(()=>{s.sessions[day]=list.filter(x=>x!==done[0]);T.sync(s,day);record(text,'Removed '+k+' for '+short(day)+'. '+balance())},'Training updated');return true
  }
  const segments=text.split(/[.!;]\s+|(?:,\s*|\s+(?:and|then|plus)\s+)(?=(?:and |then )?(?:i\b|ate|had|lifted|lifting|did|bjj|rolled|plan to|\d+ ?(?:m|min|minutes|h|hours)\b))/i).filter(x=>x.trim());
  let xs=[],food=[],mealDay,at,period,base=day;
@@ -95,7 +122,7 @@ function parseWorkoutMessage(text){
   mealDay=when.date;at=when.time;period=when.period;food.push(...result.items)
  }
  if(!xs.length)return false;
- const d=mealDay||xs.find(x=>x.status==='done')?.date||day;
+ const d=mealDay||xs.find(x=>x.status==='done')?.date||xs.find(x=>x.date<=today())?.date||day;
  applyLog({date:d,time:at,period,foods:food,sessions:xs},text);return true
 }
 function localInput(t){
@@ -138,7 +165,7 @@ function localInput(t){
 function dateRefresh(){
  const next=today(),zone=T.zone(),changed=next!==lastDay||zone!==lastZone;
  if(!$('scrim').hidden||!changed)return;
- if(day===lastDay||day>next)day=next;
+ if((day===lastDay||day>next)&&!(chat&&visibleTurns().length))day=next;
  lastDay=next;lastZone=zone;choice=null;foodMoment=null;undo=null;render(true);
  if(E.needsCheck(s,next)&&!onBreak())weigh(next)
 }

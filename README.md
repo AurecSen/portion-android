@@ -2,17 +2,17 @@
 
 A personal food and training diary for Android 9+ and Windows. Each device keeps a separate diary. No personal weigh-ins, agent credentials or signing keys are included.
 
-## Download version 1.3
+## Download version 1.4
 
-- [Android installer](https://github.com/AurecSen/portion-android/releases/download/v1.3.0/Portion-1.3.apk) uses an up-to-date System WebView. Install over 1.1 or 1.2 to keep the diary.
-- [Quick PC preview](https://github.com/AurecSen/portion-android/releases/download/v1.3.0/Portion-1.3-PC.html) opens directly in Chrome or Edge. It has a sample diary and three phone widths. Use Quick log or the camera without a raia key.
-- [Windows preview with raia connector](https://github.com/AurecSen/portion-android/releases/download/v1.3.0/Portion-1.3-Windows.zip) requires Node.js 22+. Extract it and run **Start-Portion.cmd**. Keep the console open. The site runs only at http://127.0.0.1:49427/ and sends agent requests to the US raia API. Choose **Switch to my diary** before connecting for personal use. Each browser origin and file path can have separate storage.
+- [Android installer](https://github.com/AurecSen/portion-android/releases/download/v1.4.0/Portion-1.4.apk) uses an up-to-date System WebView. Install over 1.1, 1.2 or 1.3 to keep the diary.
+- [Quick PC preview](https://github.com/AurecSen/portion-android/releases/download/v1.4.0/Portion-1.4-PC.html) opens directly in Chrome or Edge. It has a sample diary and three phone widths. Use Quick log or the camera without a raia key.
+- [Windows preview with raia connector](https://github.com/AurecSen/portion-android/releases/download/v1.4.0/Portion-1.4-Windows.zip) requires Node.js 22+. Extract it and run **Start-Portion.cmd**. Keep the console open. The site runs only at http://127.0.0.1:49427/ and sends agent requests to the US raia API. Choose **Switch to my diary** before connecting for personal use. Each browser origin and file path can have separate storage.
 
 ## Chat and meals
 
 Type anywhere in the bottom composer to open chat. With raia selected, take a photo or attach up to six at a time. Send just the photos, or add a note, an amount, and the preparation. Include different views of one item in the same message. The app checks barcodes with Open Food Facts and asks the agent to identify the food. Enable Web Search in your agent for online product research. Source links are for checking the estimates. Verify the exact product, serving size and preparation before saving.
 
-Messages show up immediately. Follow-ups queue while a request runs. Stop ignores a late response. It cannot recall a request already received by the service. Failed messages can be edited or retried. Pending photos, drafts and unconfirmed proposals live in memory until you close or reload the app. Pictures are excluded from saved diary history.
+Messages show up immediately. Follow-ups queue while a request runs. Stop ignores a late response. It cannot recall a request already received by the service. Failed messages can be edited or retried. On Android, once sent, text and photos go to a private outbox. A foreground data transfer service handles the request while you switch apps. Reopen Portion to review. An interrupted send waits for you to retry so it won't be sent twice automatically. Outbox files are removed when saved, dismissed or disconnected, or on the next outbox check after 24 hours. Unsent drafts, edits to proposals and desktop requests stay in memory. Pictures stay out of saved diary history. Each log row shows calories and protein for the actual amount eaten.
 
 Choose Log portion, Save meal or Both. Use Adjust to change the recipe name, batch weight, number of servings and amount eaten. For example, a four-serving batch with one serving eaten saves the full recipe and logs one quarter of every ingredient. If the cooked yield differs from the sum of ingredients, enter the measured finished weight before portioning by cooked grams. Tap a row to correct it. Save and log together is a single undoable change.
 
@@ -32,14 +32,14 @@ Open Plan and choose Change targets. The editable training-day template uses the
 | Both | 2630 | 170 | 330 | 70 |
 | Same every day | 2510 | 170 | 300 | 70 |
 
-- **Training days** is the default for a new diary. A completed session selects the matching row. The fixed option keeps one target all week. Neither subtracts another deficit. Tap the calorie scale for remaining amounts and a 6:30 AM BJJ meal example.
+- **Training days** is the default for a new diary. Planned and completed sessions select the matching row. The fixed option keeps one target all week. Neither subtracts another deficit. Tap the calorie scale for remaining amounts and a 6:30 AM BJJ meal example.
 - **TDEE includes exercise** keeps the original approach for existing installations. Select **Training days** to use the table. A change to an existing plan takes effect on the local date saved.
 - **Rest TDEE + exercise** requires a maintenance estimate excluding training. Enter weight, active minutes and effort. The estimated net energy is (MET minus one) × body mass in kg × active hours. BJJ uses 5.3, 7.8 and 10.3 MET as rough proxies. The middle value is interpolated. Lifting uses 3.5, 5 and 6 MET. The user-selected fraction starts at 50% and is capped at 600 kcal. Added energy adjusts a configured carb target at 4 kcal per gram. These are editable app assumptions, not measured energy expenditure.
 - Both TDEE modes use a seven-day mean if three weights are available, otherwise the latest recorded weight. Trends compares three consecutive seven-day windows when each has at least three weigh-ins. An optional weight and date goal appears beside the recent pace. The app does not automatically lower manual targets after a plateau.
 
 ## Using the diary
 
-1. Type “I did 90 minutes of hard BJJ at 6:30 am” or “I’m lifting tonight”. Planned training shows a preview until marked complete. Tap a session to complete, move, edit or remove it. An untimed workout has no invented start time.
+1. Type “I did 90 minutes of hard BJJ at 6:30 am” or “I’m lifting tonight”. Planned sessions count toward that date's target right away. Use Done or say “I lifted” to record completion in Trends. Tap Skip or say “skip lifting” to remove the plan. No check-in is required to keep the day's calorie target. Previous days from before this upgrade keep the original completed-only rule. An untimed workout has no invented start time.
 2. “Yesterday I ate 2 eggs at 8 am”, “180g cooked chicken and 150g rice”, “Change rice to 120g”, “How much protein is left?”, “weight 177 lb” and “undo” work locally. Use a local date like YYYY-MM-DD, the date picker or a named weekday. Choose raw or cooked if asked. Date-relative language uses the device clock. Saved calendar dates stay attached to their events when you travel. Repeated local times at the autumn clock change are displayed by wall time.
 3. Scan a package or plate and verify the suggested match. For labels giving dry weight, use the full batch before and after cooking and enter the cooked grams eaten. Create a meal from the food log or add ingredients by message. In Meals use + to reuse a serving or tap its name to change grams.
 4. Plan → Travel & breaks pauses the current food log. The app asks for a return weight in the diary. No background reminders. Clearing browser or app data removes the diary.

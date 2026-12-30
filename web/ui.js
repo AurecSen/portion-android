@@ -29,7 +29,7 @@ const short=(d,opts={month:'short',day:'numeric'})=>new Date(d+'T12:00:00').toLo
 const macros=x=>`${num(x.p)}g protein · ${num(x.c)}g carbs · ${num(x.f)}g fat`;
 const tile=(i,color='blue')=>`<span class="tile ${color}">${icon(i,23)}</span>`;
 const row=(a,v,i,title,sub,right=icon('right',17))=>btn(a,`${i}<span class="grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>${right}`,'item',v);
-const foodRow=(x,i,a='entry')=>row(a,i,foodIcon(x),x.name,[dec(x.g)+' g',x.state,x.time].filter(Boolean).join(' · '),`<b>${num(x.k)}</b>`);
+const foodRow=(x,i,a='entry')=>row(a,i,foodIcon(x),x.name,[dec(x.g)+' g',x.state,x.time].filter(Boolean).join(' · '),`<span class="entryTotals"><b>${num(x.k)} kcal</b><small>${Number.isFinite(x.p)?(x.p>0&&x.p<.1?'&lt;0.1':dec(x.p))+' g protein':'Protein unknown'}</small></span>`);
 const box=(a,i,title,sub,v='',color='blue')=>btn(a,`${tile(i,color)}<span class="grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>${icon('right',18)}`,'box',v);
 function overview(){
  const x=E.sum(foods()),{target}=currentPlan(day),left=target-x.k,p=currentPlan(day);
@@ -55,7 +55,7 @@ function diary(){
  ${trainingSummary()}`;
 }
 function mealsView(){
- const quick=(x,i,isMeal=false)=>`<div class="quick">${row(isMeal?'serve':'reuse',i,foodIcon(x),x.name,dec(x.g)+' g'+(isMeal?' per serving':x.state?' · '+x.state:''),`<b>${num(x.k)}</b>`)}${btn(isMeal?'quickMeal':'quickFood',icon('add',20),'icon',i,'Log '+dec(x.g)+' g '+x.name)}</div>`;
+ const quick=(x,i,isMeal=false)=>`<div class="quick">${row(isMeal?'serve':'reuse',i,foodIcon(x),x.name,dec(x.g)+' g'+(isMeal?' per serving':x.state?' · '+x.state:''),`<span class="entryTotals"><b>${num(x.k)} kcal</b><small>${Number.isFinite(x.p)?(x.p>0&&x.p<.1?'&lt;0.1':dec(x.p))+' g protein':'Protein unknown'}</small></span>`)}${btn(isMeal?'quickMeal':'quickFood',icon('add',20),'icon',i,'Log '+dec(x.g)+' g '+x.name)}</div>`;
  return `<div class="title"><h1>Meals</h1>${btn('build',icon('add',18)+' Create')}</div>
  <p class="hint">Tap + to log the amount shown. Tap the name to change the portion.</p>
  <div class="title"><h3>Saved meals</h3><small>kcal</small></div>

@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         Raia raia=new Raia(this);
+        Outbox queue=new Outbox(this);
         db=openOrCreateDatabase("portion.db",MODE_PRIVATE,null);
         db.execSQL("CREATE TABLE IF NOT EXISTS diary (id INTEGER PRIMARY KEY, body TEXT NOT NULL)");
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -48,7 +49,7 @@ public final class MainActivity extends Activity {
         st.setAllowFileAccess(false);
         st.setAllowContentAccess(false);
         st.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        st.setUserAgentString(st.getUserAgentString()+" Portion/1.3 (https://github.com/AurecSen/portion-android)");
+        st.setUserAgentString(st.getUserAgentString()+" Portion/1.4 (https://github.com/AurecSen/portion-android)");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
@@ -67,7 +68,7 @@ public final class MainActivity extends Activity {
                     while((n=in.read(b))!=-1)buf.write(b,0,n);
                     // A per-launch capability keeps the opaque OCR frame out of the native bridge.
                     String bridge="<script>(()=>{const call=(a,x='')=>prompt('"+token+"'+a,x);"+
-                        "window.PortionDB={keyStatus:()=>call('raHas'),setKey:x=>call('raSet',x),send:x=>call('raSend',x),load:()=>call('read'),save:x=>call('write',x)==='ok',theme:d=>call('theme',d?'dark':'light'),cleanup:()=>call('cleanup')};})();</script>";
+                        "window.PortionDB={keyStatus:()=>call('raHas'),setKey:x=>call('raSet',x),submit:x=>call('raSubmit',x),status:x=>call('raStatus',x),pending:()=>call('raList'),readTurn:x=>call('raRead',x),result:x=>call('raResult',x),forget:x=>call('raForget',x),load:()=>call('read'),save:x=>call('write',x)==='ok',theme:d=>call('theme',d?'dark':'light'),cleanup:()=>call('cleanup')};})();</script>";
                     String html=buf.toString("UTF-8").replace("<body>","<body>"+bridge);
                     WebResourceResponse res=new WebResourceResponse("text/html","UTF-8",new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
                     res.setResponseHeaders(java.util.Collections.singletonMap("Cache-Control","no-store"));
@@ -81,8 +82,8 @@ public final class MainActivity extends Activity {
                 try{
                     String op=message.substring(token.length());
                     if(op.equals("raHas")){result.confirm(raia.enabled()?"yes":"no");return true;}
-                    if(op.equals("raSet")){result.confirm(raia.configure(value)?"ok":"no");return true;}
-                    if(op.equals("raSend")){raia.send(value,view,PAGE);result.confirm("ok");return true;}
+                    if(op.equals("raSet")){result.confirm(queue.configure(raia,value)?"ok":"no");return true;}
+                    if(op.startsWith("ra")){result.confirm(queue.bridge(MainActivity.this,op,value));return true;}
                     if(op.equals("theme")){
                         boolean dark="dark".equals(value);
                         int bg=dark?Color.rgb(29,30,26):Color.rgb(255,253,247);

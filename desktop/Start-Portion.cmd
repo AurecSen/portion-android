@@ -7,8 +7,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if exist "%~dp0Portion-1.3-PC.html" (
-  set "PORTION_PREVIEW_FILE=%~dp0Portion-1.3-PC.html"
+if exist "%~dp0Portion-1.4-PC.html" (
+  set "PORTION_PREVIEW_FILE=%~dp0Portion-1.4-PC.html"
 ) else (
   node ..\build.mjs
   if errorlevel 1 exit /b 1

@@ -11,7 +11,7 @@ function open(t,raw='',android=false){
  const set=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new dom.window.Event('input',{bubbles:true}))};
  return {d,$,send,click,set,data,win:dom.window,log:()=>data().foods[Object.keys(data().foods).sort().at(-1)]}
 }
-test('Mixed chat keeps planned exercise out of the budget and logs just the described food',t=>{
+test('Mixed chat counts planned exercise once in the budget and logs just the described food',t=>{
  const {click,send,data,$}=open(t,'',true);click('savePlan');
  send("I did 90 minutes of BJJ this morning, pretty intense rolling. I'm lifting tonight. I had 180g cooked chicken and 200g cooked rice. How much can I eat tonight?");
  const d=Object.keys(data().sessions)[0];

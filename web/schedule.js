@@ -7,13 +7,32 @@ const timeLabel=x=>T.display(x.time)||x.period||'';
 const detail=x=>[timeLabel(x),x.minutes&&x.minutes+' min',x.intensity,x.zone&&x.zone!==T.zone()?x.zone:''].filter(Boolean).join(' · ');
 function trainingSummary(d=day){
  const xs=sessions(d),p=currentPlan(d),upcoming=xs.some(x=>x.status==='planned');
- const planned=upcoming?T.budget(s,d,{sessions:xs.map(x=>({...x,status:'done'}))}):null;
+ const without=upcoming&&d>=s.planningFrom?T.budget(s,d,{sessions:xs.filter(x=>x.status==='done')}):null;
  const description=p.mode==='variable'?T.label(p.bucket):p.mode==='fixed'?'Fixed target':p.mode==='adaptive'?'Exercise +'+num(p.extra)+' kcal':'Activity in TDEE';
- return `<div class="training">${['BJJ','Lifting','Rest'].map((a,i)=>`<button data-go="training" data-value="${a}" aria-pressed="${(s.work[d]||[]).includes(a)}">${icon(['gi','lift','rest'][i],19)}${a}</button>`).join('')}</div>
- <div class="sessionList">${xs.map((x,i)=>btn('session',`<span class="grow">${x.kind} · ${x.status==='planned'?'Planned':'Done'}<small>${esc(detail(x)||'Add time and effort')}</small></span>${icon('edit',16)}`,'sessionRow',i)).join('')}</div>
- ${btn('budget',esc(description)+(planned&&planned.target?' · If completed '+num(planned.target)+' kcal':'')+icon('right',15),'planLink')}
+ return `<div class="training">${['BJJ','Lifting','Rest'].map((a,i)=>`<button data-go="training" data-value="${a}" aria-pressed="${a==='Rest'?!xs.length&&s.work[d]?.includes(a)===true:xs.some(x=>x.kind===a&&(x.status==='done'||d>=s.planningFrom))}">${icon(['gi','lift','rest'][i],19)}${a}</button>`).join('')}</div>
+ <div class="sessionList">${xs.map((x,i)=>sessionRow(x,i,d)).join('')}</div>
+ ${btn('budget',esc(description)+(without?.target&&without.target!==p.target?' · '+num(without.target)+' kcal if skipped':'')+icon('right',15),'planLink')}
  ${d===today()?Object.keys(s.sessions).filter(k=>k>E.shift(d,1)&&s.sessions[k]?.some(x=>x.status==='planned')).sort().map(k=>btn('openPlans',short(k)+' · Upcoming training'+icon('right',15),'planLink',k)).join(''):''}
  ${d===today()?sessions(E.shift(d,1)).filter(x=>x.status==='planned').map(x=>btn('tomorrow','Tomorrow · '+x.kind+' '+timeLabel(x)+icon('right',15),'planLink')).join(''):''}`
+}
+function sessionRow(x,i,d){
+ const planned=x.status==='planned',status=planned?d<today()?'Unconfirmed':'Planned':'Done';
+ const info=btn('session',`<span class="grow">${x.kind} · ${status}<small>${esc(detail(x)||(planned?'Edit details':'Add time and effort'))}</small></span>${planned?'':icon('edit',16)}`,'sessionRow',i);
+ if(!planned)return info;
+ return `<div class="plannedRow">${info}${btn('skipSession','Skip','flat',i,'Skip '+x.kind)}${btn('finishSession','Done','soft',i,'Complete '+x.kind)}</div>`
+}
+function resolveSession(d,index,done,text=''){
+ const xs=sessions(d),x=xs[index];
+ if(!x||x.status!=='planned'||done&&d>today())return;
+ const msg=x.kind+(done?' completed':' skipped')+' · '+short(d);
+ commit(()=>{
+  if(done){
+   const early=d===today()&&x.time>T.clock();
+   xs[index]={...x,...T.stamp(),status:'done',time:early?'':x.time,period:early?'':x.period}
+  }else xs.splice(index,1);
+  T.sync(s,d);
+  if(text){chat=true;record(text,msg+'.'+(d===day?' '+balance():''))}
+ },msg)
 }
 function timeInput(id,value=''){return field('Local time',id,value,'time')}
 function eventFields(x,d=day){
@@ -32,9 +51,10 @@ function showSession(kind,i=-1,d=day){
  const refresh=()=>{
   if(!$('impact'))return;
   const y=readSession();
+  if(y.date>today()||y.date===today()&&y.time>T.clock())$('status').value=y.status='planned';
   if(!T.validSession(y)){$('impact').textContent='Check the date, start time and minutes. Future workouts must be planned.';return}
-  const xs=sessions(y.date).filter((z,j)=>d!==y.date||j!==i),p=T.budget(s,y.date,{sessions:[...xs,{...y,status:'done'}]});
-  $('impact').innerHTML=`<h3>${p.target?num(p.target)+' kcal':'No target yet'}</h3><small>${y.status==='planned'?'Preview only. Log as completed to apply.':esc(p.note)} ${p.carbs?num(p.carbs)+' g carbs.':''}</small>`
+  const xs=sessions(y.date).filter((z,j)=>d!==y.date||j!==i),p=T.budget(s,y.date,{sessions:[...xs,y]});
+  $('impact').innerHTML=`<h3>${p.target?num(p.target)+' kcal':'No target yet'}</h3><small>${y.status==='planned'&&y.date<s.planningFrom?'Past plans only count once marked done.':esc(p.note)} ${p.carbs?num(p.carbs)+' g carbs.':''}</small>`
  };
  $('sheet').oninput=refresh;refresh();
  actions.commitSession=()=>{
@@ -53,12 +73,12 @@ function showSession(kind,i=-1,d=day){
 function training(t){
  if(t==='Rest'){
   if(s.work[day]?.includes('Rest'))return commit(()=>T.sync(s,day),'Rest cleared');
-  if(sessions().some(x=>x.status==='done'))return sheet('Switch to rest?',`<p>This removes completed sessions for ${short(day)}. Planned sessions stay in the diary.</p>${btn('restDay','Mark rest day','primary')}${btn('close','Keep training','soft')}`);
+  if(sessions().length)return sheet('Switch to rest?',`<p>This removes all training for ${short(day)}, including planned workouts.</p>${btn('restDay','Mark rest day','primary')}${btn('close','Keep training','soft')}`);
   return markRest()
  }
- showSession(t)
+ showSession(t,sessions().findIndex(x=>x.kind===t&&x.status==='planned'))
 }
-function markRest(){commit(()=>{s.sessions[day]=sessions().filter(x=>x.status!=='done');T.sync(s,day,true)},'Rest day saved')}
+function markRest(){commit(()=>{s.sessions[day]=[];T.sync(s,day,true)},'Rest day saved')}
 function targetsEditor(p){
  const values=p.targets||T.templates();
  return `${selector('Daily targets','planMode',modes,p.mode||(p.tdee?'tdee':'variable'))}
@@ -74,7 +94,7 @@ function drawTargets(p){
  $('baseEditor').hidden=manual;$('tableEditor').hidden=!manual;$('macroBox').hidden=manual;
  for(const r of document.querySelectorAll('.targetLine'))r.hidden=(r.dataset.type==='Fixed')!==(p.mode==='fixed');
  $('creditBox').hidden=p.mode!=='adaptive';
- $('baseNote').textContent=p.mode==='adaptive'?'Use rest-day maintenance without workouts. Completed sessions need a weight, minutes and effort.':'Include usual training in maintenance. No additional workout calories.';
+ $('baseNote').textContent=p.mode==='adaptive'?'Use rest-day maintenance without workouts. Training estimates need a weight, minutes and effort.':'Include usual training in maintenance. No additional workout calories.';
 }
 const readTargets=()=>Object.fromEntries(Object.keys(T.templates()).map(k=>[k,[0,1,2,3].map(i=>read(k+i))]));
 const validTargets=targets=>Object.values(targets).every(([k,...macros])=>Number.isInteger(k)&&k>=1000&&k<=9000&&macros.every(x=>Number.isInteger(x)&&x>0&&x<=1200));
@@ -94,9 +114,9 @@ function dayGuide(b){
 }
 function balanceInfo(){
  const b=currentPlan(day),p=T.profileAt(s,day),xs=sessions();
- const future=xs.some(x=>x.status==='planned')?T.budget(s,day,{sessions:xs.map(x=>({...x,status:'done'}))}):null;
+ const without=day>=s.planningFrom&&xs.some(x=>x.status==='planned')?T.budget(s,day,{sessions:xs.filter(x=>x.status==='done')}):null;
  sheet('Daily balance',`<h4>${short(day)} · ${modes[b.mode]}</h4><p style="white-space:pre-line">${esc(balance())}</p><p class="hint">${esc(b.note)}</p>
  ${b.mode==='adaptive'?`<p>Base ${num(b.target-b.extra)} + training ${num(b.extra)} kcal</p><small>${num(b.net||0)} estimated net kcal × ${p.credit??50}%, capped at 600 kcal. Uses MET estimates and recent body weight.</small>`:''}
- ${future?.target?`<div class="card">If plans are completed<br><b>${num(future.target)} kcal · ${num(future.target-E.sum(foods()).k)} remaining</b></div>`:''}
+ ${without?.target&&without.target!==b.target?`<div class="card">If you skip planned training<br><b>${num(without.target)} kcal · ${num(without.target-E.sum(foods()).k)} remaining</b></div>`:''}
  ${dayGuide(b)}<small>${esc(T.zone())} · ${T.display(T.clock())} now</small>${btn('setup','Change targets','primary')}`)
 }

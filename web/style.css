@@ -141,3 +141,10 @@ details{border-top:1px solid var(--line)}
 #samples button{min-height:38px}#sheet .targetGrid+small,#details small{display:block;margin-top:9px}
 
 .guideRow{display:grid;grid-template-columns:1.35fr 1.7fr .55fr .55fr .55fr;align-items:center;gap:6px;padding:9px 1px;border-bottom:1px solid var(--line);font-size:13px}.nextSlot{color:var(--accent);font-weight:600}
+.entryTotals{flex:none;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.entryTotals small{display:block;font-size:13px;margin-top:3px}
+.plannedRow{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.plannedRow .sessionRow{flex:1;min-width:0;border:0}
+.plannedRow button:not(.sessionRow){min-height:44px;min-width:52px;padding:8px 11px;font-size:14px}
+.plannedRow .flat{color:var(--muted)}
+.plannedRow .soft{font-weight:600}

@@ -14,7 +14,7 @@ test('All four targets match the plan and exercise is counted only once',()=>{
  for(const [k,types,expected] of [['Rest',[],[2050,170,185,70]],['Lifting',['Lifting'],[2210,170,225,70]],['BJJ',['BJJ'],[2390,170,270,70]],['Both',['Lifting','BJJ','BJJ'],[2630,170,330,70]]]){
   s.sessions[d]=types.map(kind=>({kind,status:'done',minutes:90,intensity:'hard'}));
   s.sessions[d].push({kind:'Lifting',status:'planned',minutes:45});
-  const b=T.budget(s,d);assert.equal(b.bucket,k);assert.deepEqual([b.target,b.protein,b.carbs,b.fat],expected);assert.equal(b.extra,0)
+  s.planningFrom='2027-03-16';const b=T.budget(s,d);assert.equal(b.bucket,k);assert.deepEqual([b.target,b.protein,b.carbs,b.fat],expected);assert.equal(b.extra,0)
  }
  s.profile.mode='fixed';assert.equal(T.budget(s,d).target,2510);assert.equal(T.budget(s,d).carbs,300)
 });

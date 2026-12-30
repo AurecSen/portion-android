@@ -24,7 +24,8 @@ function sample(){
 function load(){
  pantry=null;chosenRepeat=null;
  const r=android?PortionDB.load():localStorage.getItem(dataKey());s=r?JSON.parse(r):demo?sample():fresh();
- T.migrate(s);if(!r)persist();
+ const firstPlanDay=!s.planningFrom;
+ T.migrate(s);if(!r||firstPlanDay)persist();
 }
 function persist(){
  pantry=null;

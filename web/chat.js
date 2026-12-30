@@ -1,5 +1,5 @@
 'use strict';
-// Drafts, images and proposed changes live only in this tab. No image data in the diary.
+// Photos stay out of the diary. Android keeps pending sends in its private outbox.
 const MAX_SHOTS=6;
 let sendAfterRead=false,shots=[],reading=0,pickGeneration=0,jobID=0,activeJob=null;
 const turns=[];
@@ -49,7 +49,9 @@ async function addShots(files){
    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
    const src=c.toDataURL('image/jpeg',.86);
    if(!src.startsWith('data:image/jpeg;base64,'))throw Error();
-   shots.push({src});showDraft()
+   let code='';
+   if(nativeQueue())try{code=readUPC(c)}catch{}
+   shots.push({src,code});showDraft()
   }catch{failed++}
  }
  if(version!==pickGeneration)return;
@@ -83,9 +85,10 @@ function sendComposer(){
 function installComposer(){
  Object.assign(actions,{
   removeShot:i=>{sendAfterRead=false;shots.splice(+i,1);showDraft()},
-  cancelTurn:id=>{const j=byID(id);if(j){j.state='stopped';j.ctrl?.abort();paintTurns()}},
+  cancelTurn:id=>{const j=byID(id);if(j){j.state='stopped';j.ctrl?.abort();forgetTurn(j);paintTurns()}},
   retryTurn:id=>{const j=byID(id);if(!j||!['error','stopped'].includes(j.state))return;
    if(!raiaEnabled())return aiSettings();
+   try{queueTurn(j)}catch{return toast('Could not queue. Check storage or dismiss older messages.')}
    j.state='queued';j.error='';j.step='';paintTurns(true);pumpTurns()},
   editTurn:id=>{
    const j=byID(id);if(!j)return;
@@ -127,16 +130,16 @@ function installComposer(){
 }
 function dropTurn(j){
  if(!j)return;
- j.ctrl?.abort();const i=turns.indexOf(j);if(i>=0)turns.splice(i,1);
+ j.ctrl?.abort();forgetTurn(j);const i=turns.indexOf(j);if(i>=0)turns.splice(i,1);
  paintTurns()
 }
 function interruptTurns(){
  for(const j of turns){
-  if(['sending','queued'].includes(j.state)){j.state='stopped';j.ctrl?.abort()}
+  if(['sending','queued'].includes(j.state)){j.state='stopped';j.ctrl?.abort();forgetTurn(j)}
  }
 }
 function discardTurns(){
- for(const j of turns.splice(0))j.ctrl?.abort();
+ for(const j of turns.splice(0)){j.ctrl?.abort();forgetTurn(j)}
  clearDraft()
 }
 function saveTurn(j){
@@ -151,7 +154,8 @@ function saveTurn(j){
   r={...r,saveMeal:undefined,template:out.save?out.recipe:undefined,foods:out.log?[food]:[]}
  }
  const pos=turns.indexOf(j);turns.splice(pos,1);
- if(!applyLog(r,j.display,j.local?'Portion':'raia'))turns.splice(pos,0,j);
+ if(!applyLog(r,j.display,j.local?'Portion':'raia',j.ticket))turns.splice(pos,0,j);
+ else forgetTurn(j);
  paintTurns()
 }
 function newTurnText(j){
@@ -166,6 +170,9 @@ function requestRaia(text,images=[],details={}){
  const prior=visibleTurns().findLast(x=>x.meal&&x.state==='review');
  if(prior)j.prior=prior.id;
  if(prior&&/^(?:actually|no[, ]|yes[, ]|correction|instead|i meant|change |edit |make that|it was|that was|one pack|the whole pack|i used|same meal|estimate it|also add |add (?:it|that) to)/i.test(text))j.replaces=prior.id;
+ try{queueTurn(j)}catch{
+  j.state='error';j.error='Could not queue. Check device storage or dismiss older messages. Your draft is here.'
+ }
  turns.push(j);clearDraft();$('pop').hidden=true;
  chat=true;render();pumpTurns()
 }
@@ -223,10 +230,10 @@ async function pumpTurns(){
   const sec=Math.floor((Date.now()-start)/1000);
   const el=$('turns')?.querySelector('[data-sending="'+j.id+'"] .elapsed');
   if(el&&sec>=2)el.textContent=sec+'s';
-  if(sec>=12&&!j.long&&j.step==='message'){j.long=true;advanceTurn(j,'Waiting for raia… You can keep typing.')}
+  if(sec>=12&&!j.long&&j.step==='message'){j.long=true;advanceTurn(j,'Waiting for a reply…')}
  },1000);
  try{
-  const result=await sendRaiaTurn(j);
+  const result=await (j.ticket?waitNative(j):sendRaiaTurn(j));
   if(j.ctrl.signal.aborted||!turns.includes(j))return;
   if(result.meal?.revision&&j.prior)j.replaces=j.prior;
   if(j.replaces&&result.foods.length){
@@ -238,7 +245,10 @@ async function pumpTurns(){
   }
   if(!result.foods.length&&!result.sessions.length&&!result.weightLb&&!result.saveMeal&&!result.goal){
    if(!result.reply)throw Error('Empty response');
-   record(j.display,result.reply,'raia',j.day);persist();dropTurn(j);
+   const prev=JSON.stringify(s);
+   record(j.display,result.reply,'raia',j.day);acknowledge(j.ticket);
+   if(!persist()){s=JSON.parse(prev);throw Error('Storage')}
+   dropTurn(j);
    if(chat&&day===j.day)render()
   }else{
    j.state='review';j.proposal=result;
@@ -255,7 +265,9 @@ async function pumpTurns(){
   if(!j.ctrl.signal.aborted){
    j.state='error';const code=String(e.message).match(/(?:Request |HTTP )(\d+)/)?.[1];
    j.settings=j.step!=='photos'&&['401','403'].includes(code);
-   j.error=(j.settings?'Check your raia key in Assistant.':code==='429'?'raia is busy. Try again shortly.':
+   j.error=(e.message==='Interrupted'?'Android interrupted this send. Retry when ready.':
+    e.message==='Storage'?'Free some storage and reopen Portion.':
+    j.settings?'Check your raia key in Assistant.':code==='429'?'raia is busy. Try again shortly.':
     j.step==='photos'?'Photo upload failed. Your pictures are still here.':
     /timeout|timed out/i.test(e.name+' '+e.message)?'No reply yet. Check your connection.':
     j.step==='reply'?'I couldn’t verify the reply. Try a clearer portion or photo.':

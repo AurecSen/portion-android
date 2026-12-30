@@ -79,12 +79,13 @@ function showInfo(){
  sheet('Sources & privacy',`<h3>Food values</h3><p class="hint">Common foods use rounded reference estimates. Brand, oil, cut and cooking method matter. Verify each match with your package. Barcode and brand lookup use Open Food Facts contributors (ODbL) and food search uses USDA FoodData Central. Only the barcode or search words are sent for lookups.</p>
  <h3>Daily estimate</h3><p class="hint">The standard TDEE mode includes usual exercise. Training days uses saved targets and fixed mode always uses the same target. In Rest TDEE mode, active minutes and weight estimate net energy using (MET − 1) × kg × hours. BJJ effort uses 5.3, 7.8 or 10.3 MET and lifting uses 3.5, 5 or 6 MET. Values approximate activities in the 2024 Adult Compendium. The middle BJJ value is interpolated. An optional adult goal estimates a daily deficit as pounds to lose × 3,500 ÷ days left. This simple estimate changes after weigh-ins and is not a prediction. Portion limits the deficit to the smallest of 500 kcal, 20% of TDEE, and the amount above 1,500 kcal. These are app limits. Personal needs vary.</p>
  <p class="hint">For adults 20+ only. Weight-loss planning excludes pregnancy, breastfeeding and targets below BMI 18.5. For medical or athletic weight management consult a qualified clinician. See CDC Healthy Weight and the NIH Body Weight Planner.</p>
- <h3>Stored here</h3><p class="hint">The diary is stored on this device without automatic sync. Clearing app or browser data removes the diary. Images are processed in memory. Optional raia requests send your message, selected diary, targets, recent weight trend, sessions and attached photos to your chosen raia workspace. It may retain them. Local models download from jsDelivr and Hugging Face. Optional Gemini receives the messages or photos you send to it and current nutrition totals. Review AI estimates before logging.</p>`)
+ <h3>Stored here</h3><p class="hint">The diary is stored on this device without automatic sync. Clearing app or browser data removes the diary. Android stores pending raia messages and photos privately until saved or dismissed. Older pending sends expire on the next outbox check after 24 hours. Optional raia requests send your message, selected diary, targets, recent weight trend, sessions and attached photos to your chosen raia workspace. It may retain them. Local models download from jsDelivr and Hugging Face. Optional Gemini receives the messages or photos you send to it and current nutrition totals. Review AI estimates before logging.</p>`)
 }
 const actions={
  fillRepeat,
  importRaia:importReply,
  openPlans:d=>{sheet(short(d),sessions(d).map((x,i)=>btn('futureSession',x.kind+' '+timeLabel(x),'soft',i)).join(''));actions.futureSession=i=>showSession(sessions(d)[i].kind,+i,d)},
+ finishSession:i=>resolveSession(day,+i,true),skipSession:i=>resolveSession(day,+i,false),
  session:i=>showSession(sessions()[+i].kind,+i),restDay:markRest,tomorrow:()=>{const d=E.shift(today(),1);sheet('Tomorrow',sessions(d).map((x,i)=>btn('futureSession',x.kind+' '+timeLabel(x),'soft',i)).join(''));actions.futureSession=i=>showSession(sessions(d)[i].kind,+i,d)},
  pickMeal,makeSelection,
  quickMeal:i=>{const m=s.meals[i];addItems([E.recipe(m.name,m.items,m.yieldG,m.portion)])},
@@ -139,7 +140,7 @@ $('mode').onclick=changeMode;$('reset').onclick=actions.reset;
 $('samples').innerHTML=sampleTexts.map(t=>btn('preset',esc(t)+icon('arrow',16),'',t)).join('');
 $('sizes').onclick=e=>{if(!e.target.dataset.width)return;document.documentElement.style.setProperty('--size',e.target.dataset.width+'px');$('phone').classList.toggle('narrow',e.target.dataset.width==='360');for(const el of $('sizes').children)el.classList.toggle('active',el===e.target)};
 document.addEventListener('visibilitychange',dateRefresh);window.addEventListener('focus',dateRefresh);setInterval(dateRefresh,15000);
-load();render(true);
+load();restoreNativeTurns();render(true);pumpTurns();
 restoreDesktopKey();
-if(!demo&&!hasPlan(s.profile)&&!s.last)setup();
-else if(E.needsCheck(s,today())&&!onBreak())weigh(today());
+if(!chat&&!demo&&!hasPlan(s.profile)&&!s.last)setup();
+else if(!chat&&E.needsCheck(s,today())&&!onBreak())weigh(today());

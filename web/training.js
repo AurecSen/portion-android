@@ -18,14 +18,16 @@ function migrate(s){
  for(const [d,values] of Object.entries(s.work)){
   if(!s.sessions[d])s.sessions[d]=values.filter(k=>kinds.includes(k)).map(kind=>({kind,date:d,status:'done',legacy:true}))
  }
+ // Keep historical targets stable across both a version upgrade and local midnight.
+ s.planningFrom??=eng.dateKey(new Date());
  s.version=2;return s
 }
 function sync(s,d,rest=false){
  const a=[...new Set((s.sessions[d]||[]).filter(x=>x.status==='done').map(x=>x.kind))];
- s.work[d]=a.length?a:rest?['Rest']:[]
+ s.work[d]=a.length?a:rest&&!s.sessions[d]?.length?['Rest']:[]
 }
 function bucket(xs){
- const done=kinds.filter(k=>xs.some(x=>x.kind===k&&x.status==='done'));
+ const done=kinds.filter(k=>xs.some(x=>x.kind===k));
  return done.length===2?'Both':done[0]||'Rest'
 }
 function trend(s,d){
@@ -43,19 +45,22 @@ function saveProfile(s,p,d){
 }
 // Gross MET minus one resting MET. Values are rough proxies, especially for mixed classes.
 function extra(x,lb){
- if(!x.minutes||!x.intensity||!lb||x.status!=='done')return 0;
+ if(!x.minutes||!x.intensity||!lb||!['done','planned'].includes(x.status))return 0;
  const met=({BJJ:[5.3,7.8,10.3],Lifting:[3.5,5,6]})[x.kind]?.[intensity.indexOf(x.intensity)];
  return met?Math.round((met-1)*lb*.45359237*x.minutes/60):0
 }
 function budget(s,d,options={}){
  const p=options.profile||profileAt(s,d),mode=p.mode||'tdee',xs=options.sessions||s.sessions?.[d]||[];
  const tr=trend(s,d),w=options.weight??(tr.weeks[0].n>=3?tr.weeks[0].avg:s.weights[eng.latest(s.weights,d)]);
- const b=bucket(xs),active=xs.filter(x=>x.status==='done');
+ // Plan the intake ahead. Completed history always comes from the original sessions.
+ const includePlans=d>=(s.planningFrom||eng.dateKey(options.now||new Date()));
+ const active=xs.filter(x=>x.status==='done'||includePlans&&x.status==='planned');
+ const b=bucket(active);
  const base={mode,bucket:b,weight:w,protein:p.protein,carbs:p.carbs,fat:p.fat,extra:0};
  if(mode==='variable'||mode==='fixed'){
   const key=mode==='fixed'?'Fixed':b;
   const [target,protein,carbs,fat]=p.targets?.[key]||templates()[key];
-  return {...base,target,protein,carbs,fat,note:mode==='fixed'?'Same target every day.':label(key)+' target. Only completed training counts.'}
+  return {...base,target,protein,carbs,fat,note:mode==='fixed'?'Same target every day.':label(key)+' target.'+(active.some(x=>x.status==='planned')?' Includes planned training.':'')}
  }
  const result=eng.plan(p,w,d),net=active.reduce((n,x)=>n+extra(x,w),0);
  const credit=mode==='adaptive'&&result.target?Math.min(600,Math.round(net*(p.credit??50)/100)):0;
@@ -126,7 +131,7 @@ function workout(text,selected,now=new Date()){
  const mins=hr||m?Math.round(+(hr?.[1]||0)*60+ +(m?.[1]||0)):undefined;
  const effort=/\b(hard|intense|intensely|vigorous|heavy|tough)\b/.test(t)?'hard':/\b(easy|light|slow|drilling)\b/.test(t)?'light':/\b(moderate|normal|medium)\b/.test(t)?'moderate':'';
  const past=/\b(did|trained|finished|completed|lifted|rolled|went|done)\b/.test(t);
- const plan=/\b(will|plan|planning|planned|might|going to|intend|later|i'll|gonna|tomorrow)\b/.test(text.toLowerCase().replace(/’/g,"'"))||!past&&(z.future||/\btonight\b/.test(text.toLowerCase())||/\bi'?m (lifting|training)\b/.test(t));
+ const plan=/\b(will|plan|planning|planned|might|going to|intend|later|i'll|gonna|tomorrow)\b/.test(text.toLowerCase().replace(/’/g,"'"))||!past&&(z.future||/\btonight\b/.test(text.toLowerCase())||/\b(?:i'?m|i am) (lifting|training|doing bjj)\b/.test(t));
  const x={kind,date:z.date,time:z.time,period:z.period,minutes:mins,intensity:effort,status:plan?'planned':'done'};
  return validSession(x,now)?x:{error:'Check the time and duration. Future sessions must be planned.'}
 }

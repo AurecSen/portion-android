@@ -1,6 +1,6 @@
 # Setbook preview
 
-Open [Setbook-preview.html](Setbook-preview.html) by downloading it and opening the saved file in Chrome or Edge. Everything runs locally. A fresh copy starts with an empty log. The mobile preview is a separate Android package named Setbook Preview, so your regular app and training history stay in place.
+Get [Setbook-preview.apk](https://github.com/AurecSen/portion-android/raw/refs/heads/setbook/Setbook-preview.apk) on Android. On a PC, open [Setbook-preview.html](Setbook-preview.html) by downloading it and opening the saved file in Chrome or Edge. Everything runs locally. A fresh copy starts with an empty log. The mobile preview is a separate Android package named Setbook Preview, so your regular app and training history stay in place.
 
 ## Using it
 
@@ -14,4 +14,4 @@ Open [Setbook-preview.html](Setbook-preview.html) by downloading it and opening 
 
 Run `node test.cjs` for the portable tests. Run `node mobile.cjs` with Chrome and playwright-core installed for the touch flow. Run `bash build.sh` on a Linux machine with JDK 17, Android SDK and build tools installed. Only the APK is used for distribution. There are no account keys, fitness services or network requests in the app.
 
-This preview covers the revised workout flow. It has a basic list and table importer. It does not include the full long-form text importer or backup restoration from the main app.
+This preview covers the revised workout flow. It handles training days, tables, lists, and common multiline prescriptions. Check any skipped lines before you train. It does not include the full long-form text importer or backup restoration from the main app.

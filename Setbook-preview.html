@@ -129,24 +129,63 @@ function prepare(d,e){
  return {...e,prior:prev&&final(prev).w,streak:!!prev&&logged(prev).length>=prev.sets&&final(prev).r<prev.lo,
  rows:Array.from({length:e.sets},()=>({w,r:e.goal,done:false}))};
 }
+function normalizePlan(text){
+ const lines=text.replace(/\r/g,'').split('\n').map(s=>s.trim().replace(/\t+/g,' | ')).filter(Boolean);
+ const out=[];
+ const plain=s=>s?.replace(/^[#\-\s*•]+/,'').replace(/[*_]/g,'').trim()||'';
+ const fmt=/^(?:sets?(?:\s*[x×]\s*reps?)?\s*:\s*)?\d{1,2}\s*(?:[x×]|sets?\s+(?:of\s+)?)(?:\s*\d)/i;
+ const exercise=/^.{1,85}\b\d{1,2}\s*(?:[x×]|sets?\s+(?:of\s+)?)(?:\s*\d)/i;
+ for(let i=0;i<lines.length;i++){
+  let s=lines[i],p=plain(s),next=plain(lines[i+1]);
+  if(!s.includes('|')&&p.length<84&&/[a-z]/i.test(p)&&!exercise.test(p)&&!/[.!?]$/.test(p)){
+    if(fmt.test(next)){
+     s=p.replace(/:$/,'')+' '+next.replace(/^sets?(?:\s*[x×]\s*reps?)?\s*:\s*/i,'');i++;
+    }else if(/^sets?:\s*\d+$/i.test(next)&&/^reps?:\s*\d+/i.test(plain(lines[i+2]))){
+     s=p.replace(/:$/,'')+' '+next.match(/\d+/)[0]+' x '+plain(lines[i+2]).split(':')[1];i+=2;
+    }
+  }
+  if(!s.includes('|')&&exercise.test(plain(s))){
+    while(/^(?:rest|weight|load)\s*:?\s*\d/i.test(plain(lines[i+1])))s+=', '+plain(lines[++i]);
+  }
+  out.push(s);
+ }
+ return out;
+}
 function parse(text,known=[],unit='lb'){
  const groups=[],skipped=[];
- let group,heading='',columns;
+ let group,heading='',columns,section='',warm=false,prep=[],skip=false;
  const create=(name='New routine')=>({name,id:uid(),items:[]});
  const names=/^(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b|(?:day|session|lift|workout|routine|training day)\s*[a-z0-9]\b|(?:upper|lower|push|pull|legs|back|chest|shoulders|full body|arms|core|cardio)(?:\s*(?:day|body|[ab12]))?$)/i;
- for(const raw of text.split(/\r?\n/)){
-  const line=raw.trim().replace(/[🟢🔵🔴🟡✅🔥🏋️]/gu,'').replace(/^\s*(?:#{1,6}\s*|[•\-+*]\s+|\d+[.)]\s+)/,'').replace(/[*_`]/g,'').replace(/[–—−]/g,'-').replace(/\s+/g,' ').trim();
+ for(const raw of normalizePlan(text)){
+  const line=raw.trim().replace(/[🟢🔵🔴🟡✅🔥🏋️]/gu,'').replace(/^\s*(?:#{1,6}\s*|[•\-+*]\s+|\d+[.)]\s+)/,'').replace(/[*_`]/g,'').replace(/^\s*(?:\d+|[A-Z]\d+)[.)]\s+/,'').replace(/[–—−]/g,'-').replace(/\s+/g,' ').trim();
   if(!line||/^[\s:|\-]+$/.test(line))continue;
   const cells=line.replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
   if(cells.length>1&&cells.some(x=>/^(?:exercise|movement|lift|name)$/i.test(x))){
     columns=cells.map(x=>x.toLowerCase());continue;
   }
-  if(cells.length>1&&cells.some(x=>/^day$/i.test(x))){columns=null;continue}
+  if(cells.length>1&&cells.some(x=>/^day$/i.test(x))){columns=['schedule'];continue}
+  if(cells.length>1&&columns?.[0]==='schedule'){skipped.push(line);continue}
   if(cells.length===1)columns=null;
-  let body=line,name='',sets,reps;
+  let body=line,name='',sets,reps,slot;
+  const isHeader=/^#{1,6}\s/.test(raw.trim())||/^(\*\*).+\*\*$/.test(raw.trim())||/:$/.test(line);
+  const title=line.replace(/:\s*$/,'');
+  if(cells.length===1&&!/\d\s*(?:[x×]\s*\d|sets?\s+)/i.test(line)&&line.length<85){
+    if(/^(?:warm[- ]?up|activation|prep)\b/i.test(title)){warm=true;skip=false;continue}
+    if(/^(?:notes?|progression|how to|weekly (?:schedule|split)|tips|rest day|recovery|cool[- ]?down|guidelines|why this|alternatives|nutrition)\b/i.test(title)){
+     warm=false;skip=true;section='';continue;
+    }
+    if(/^(?:main (?:work|lifts?|block|session)|strength (?:work|block)|accessor(?:y|ies)|finisher|core work|superset|block [a-z0-9]|working sets?|exercises?)\b/i.test(title)){
+     section=title;warm=false;skip=false;continue;
+    }
+    if((names.test(title)||isHeader)&&!/[.!?]$/.test(title)){
+     group=null;heading=title;warm=false;section='';skip=false;prep=[];continue;
+    }
+  }
+  if(warm){if(group)(group.warmup??=[]).push(line);else prep.push(line);continue}
+  if(skip){skipped.push(line);continue}
   if(cells.length>1&&columns){
     const val=re=>cells[columns.findIndex(x=>re.test(x))]||'';
-    name=val(/^(exercise|movement|lift|name)$/);
+    name=val(/^(exercise|movement|lift|name)$/);slot=val(/^(day|workout|routine|session)$/);
     sets=val(/^sets?$/).match(/^\d{1,2}$/)?.[0];
     reps=val(/^reps?$|^time|^duration/);
     const load=val(/weight|load/),rest=val(/rest|break/);
@@ -157,13 +196,8 @@ function parse(text,known=[],unit='lb'){
   const rx=/\b(\d{1,2})\s*(?:sets?\s*(?:of\s*)?[x×]?|[x×])\s*(\d{1,4})(?:\s*-\s*(\d{1,4}))?\s*(seconds?|secs?|s\b|minutes?|mins?)?/i;
   const m=body.match(rx);
   const r=reps?.match(/^(\d{1,4})(?:\s*-\s*(\d{1,4}))?\s*(seconds?|secs?|s\b|minutes?|mins?)?/i);
-  if(!m&&!(sets&&r)){
-    if(cells.length===1&&line.length<85&&(names.test(line)||/^#{1,6}\s/.test(raw.trim())||/^(?:\*\*).+\*\*$/.test(raw.trim())||/:$/.test(line))&&!/^(?:notes?|warm[- ]?up|progression|how to|weekly schedule|tips|rest day|recovery)\b/i.test(line)){
-      heading=line.replace(/:\s*$/,'');group=null;
-    }else skipped.push(line);
-    continue;
-  }
-  if(!name)name=body.slice(0,m.index).replace(/[\s:–,|\-]+$/,'').trim();
+  if(!m&&!(sets&&r)){skipped.push(line);continue}
+  if(!name)name=body.slice(0,m.index).replace(/[\s:–,|\-]+$/,'').replace(/\s*(?:@\s*)?\d+(?:\.\d+)?\s*(?:lb[s]?|kg)\s*$/i,'').trim();
   if(name.length<2||!/[a-zA-ZÀ-ž]/.test(name)||name.length>85||/^(?:rest|sets?|example|progression|do|repeat|aim for|start with|try|if you)\b/i.test(name)){skipped.push(line);continue}
   const load=body.match(/(?:@\s*)?(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)\b/i)||body.match(/@\s*(\d+(?:\.\d+)?)(?![\d.])/);
   const u=load?.[2]?(/^kg/i.test(load[2])?'kg':'lb'):unit;
@@ -174,14 +208,16 @@ function parse(text,known=[],unit='lb'){
   if(/\bassist/i.test(body))e.mode='assist';
   else if(/each hand|per hand/i.test(body))e.mode='each';
   else if(load&&e.mode==='body')e.mode='load';
-  const rest=body.match(/(?:rest|break)\D{0,8}(\d+(?:\.\d+)?)\s*(min\w*|m\b|sec\w*|s\b)?/i);
+  const rest=body.match(/(?:rest|break)\D{0,8}(\d+(?:\.\d+)?)\s*(?:-\s*\d+\s*)?(min\w*|m\b|sec\w*|s\b)?/i);
   if(rest)e.rest=br(Math.round(+rest[1]*(/^m/i.test(rest[2])?60:1)),0,3600);
   else e.defaults.push('rest');
   if(load)e.weight=Number(load[1]);
   else{
    const prior=known.find(i=>key(i)===key(e));if(prior){e.weight=prior.weight;e.defaults.push('saved load')}
   }
-  if(!group){group=create(heading||'New routine');groups.push(group)}
+  if(slot){heading=slot;group=groups.find(g=>g.name===slot)}
+  if(!group){group=create(heading||'New routine');if(prep.length)group.warmup=prep;prep=[];groups.push(group)}
+  if(section)e.section=section;
   group.items.push(e);
  }
  return {groups,skipped};
@@ -661,7 +697,7 @@ function complete(j){
  const s=db.active,e=current(),r=e.rows[j];if(!r||s.paused)return;
  if(r.done){r.done=false;delete s.last;advanceBlock=0;setTimer(0);return change('work',true)}
  if(Date.now()<advanceBlock)return;
- if(e.mode!=='body'&&!(r.w>0)){toast('Enter your weight first.');return $('[data-set="'+j+'"][data-k=w]')?.focus()}
+ if(e.mode!=='body'&&!(r.w>0)&&!(e.mode==='assist'&&r.w===0)){toast('Enter your weight first.');return $('[data-set="'+j+'"][data-k=w]')?.focus()}
  if(!r.r){toast('Enter reps or duration.');return}
  advanceBlock=Date.now()+480;
  r.done=true;s.last={index:s.index,row:j};
@@ -788,7 +824,12 @@ document.addEventListener('click',ev=>{
  if(!window.Native){try{ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume()}catch{}}
  action(b.dataset.a);
 });
-document.addEventListener('paste',ev=>{if(ev.target.id==='paste'){clearTimeout(pasteDelay);pasteDelay=setTimeout(()=>parsePlan(true),85)}});
+document.addEventListener('paste',ev=>{
+ if(ev.target.id!=='paste')return;
+ const text=ev.clipboardData?.getData('text/plain')||'';
+ if(text.length>60000){ev.preventDefault();toast('Paste one section at a time. This plan is too long.');return}
+ clearTimeout(pasteDelay);pasteDelay=setTimeout(()=>parsePlan(true),85);
+});
 document.addEventListener('input',ev=>{
  const el=ev.target;
  if(el.id==='query'){picker.query=el.value;paintPicker()}
